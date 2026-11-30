@@ -1,8 +1,8 @@
-// Client for the shared online card library: the `cards` table on the
-// project's server, reached through its PostgREST API with plain fetch. Only
-// logged-in requests (src/auth) may read or change it. Who created and who
-// last saved a card is filled in by the server from the login. Schema:
-// server/schema.sql.
+// Client for the online card library: the `cards` table on the project's
+// server, reached through its PostgREST API with plain fetch. Only logged-in
+// requests (src/auth) may read or change it, and the server shows each account
+// only its own cards and its teams' cards. Who created and who last saved a
+// card is filled in by the server from the login. Schema: server/schema.sql.
 
 import { CloudConflictError, CloudHttpError, endpoint, headers, request } from './rest'
 
@@ -20,6 +20,8 @@ export interface CloudCardMeta {
   created_by: string | null
   updated_by: string | null
   unit_id: number | null
+  /** the team it is shared with; null = its maker's own space */
+  team_id: number | null
   /** bumped by a trigger on every update; used to detect concurrent edits */
   version: number
   created_at: string
@@ -44,13 +46,13 @@ export interface CloudCardInput {
 }
 
 const TABLE = 'cards'
-const BASE_COLUMNS = 'id,name,author,editor,created_by,updated_by,unit_id,version,created_at,updated_at'
+const BASE_COLUMNS = 'id,name,author,editor,created_by,updated_by,unit_id,team_id,version,created_at,updated_at'
 /** plus the card's cost and custom icon from inside the card JSON */
 const META_COLUMNS = `${BASE_COLUMNS},cost:data->card->>cost,icon:data->card->>icon,category:data->card->>category`
 
 export async function listCloudCards(): Promise<CloudCardMeta[]> {
   const list = (columns: string) =>
-    request<CloudCardMeta[]>(endpoint(TABLE, `?select=${columns}&order=updated_at.desc&limit=2000`), { headers: headers() }, TABLE)
+    request<CloudCardMeta[]>(endpoint(TABLE, `?select=${columns}&order=updated_at.desc&limit=5000`), { headers: headers() }, TABLE)
   try {
     return await list(META_COLUMNS)
   } catch (e) {
@@ -69,13 +71,15 @@ export async function getCloudCard(id: string): Promise<CloudCardRow | null> {
   return rows[0] ?? null
 }
 
-export async function createCloudCard(input: CloudCardInput): Promise<CloudCardRow> {
+/** Add a card to the library: to a team, or (null) to the account's own space. */
+export async function createCloudCard(input: CloudCardInput, teamId: number | null): Promise<CloudCardRow> {
   const rows = await request<CloudCardRow[]>(
     endpoint(TABLE, `?select=${BASE_COLUMNS}`),
     {
       method: 'POST',
       headers: headers({ Prefer: 'return=representation' }),
-      body: JSON.stringify(input),
+      // team_id is always sent, so the server never has to guess
+      body: JSON.stringify({ ...input, team_id: teamId }),
     },
     TABLE,
   )
@@ -84,17 +88,23 @@ export async function createCloudCard(input: CloudCardInput): Promise<CloudCardR
 }
 
 /** Update a card only if nobody saved it since `version` was loaded. */
-export async function updateCloudCard(
-  id: string,
-  version: number,
-  input: CloudCardInput,
-): Promise<CloudCardMeta> {
+export function updateCloudCard(id: string, version: number, input: CloudCardInput): Promise<CloudCardMeta> {
+  return patchCard(id, version, input)
+}
+
+/** Move a card to a team, or (null) back to its maker's own space; only its
+ *  maker, the team's manager or the super administrator may (403 not_owner). */
+export function moveCloudCard(id: string, version: number, teamId: number | null): Promise<CloudCardMeta> {
+  return patchCard(id, version, { team_id: teamId })
+}
+
+async function patchCard(id: string, version: number, body: object): Promise<CloudCardMeta> {
   const rows = await request<CloudCardMeta[]>(
     endpoint(TABLE, `?id=eq.${encodeURIComponent(id)}&version=eq.${version}&select=${BASE_COLUMNS}`),
     {
       method: 'PATCH',
       headers: headers({ Prefer: 'return=representation' }),
-      body: JSON.stringify(input),
+      body: JSON.stringify(body),
     },
     TABLE,
   )
@@ -102,7 +112,7 @@ export async function updateCloudCard(
   return rows[0]
 }
 
-/** Delete a card (the server allows it to its creator and to admins). */
+/** Delete a card (its maker, its team's manager, the super administrator). */
 export async function deleteCloudCard(id: string): Promise<void> {
   await request<null>(
     endpoint(TABLE, `?id=eq.${encodeURIComponent(id)}`),
@@ -117,4 +127,10 @@ export function cardCategory(meta: Pick<CloudCardMeta, 'category'>, unitCategory
   const own = meta.category == null || meta.category === '' ? NaN : Number(meta.category)
   if (Number.isInteger(own)) return own
   return unitCategory ?? null
+}
+
+/** first number of a card's cost text ("250", "250 pts"), or null */
+export function costNumber(text: string | null | undefined): number | null {
+  const m = /-?\d+(?:\.\d+)?/.exec(text ?? '')
+  return m ? Number(m[0]) : null
 }

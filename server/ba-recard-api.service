@@ -1,6 +1,6 @@
 [Unit]
 Description=BA-ReCard online library API (PostgREST)
-Documentation=https://github.com/TsumugiMirai/BA-ReCard/tree/main/server
+Documentation=https://github.com/TsumugiMirai/BA-Forge/tree/main/server
 After=network-online.target postgresql.service
 Wants=network-online.target
 

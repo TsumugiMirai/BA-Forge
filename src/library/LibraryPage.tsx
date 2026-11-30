@@ -1,19 +1,24 @@
 import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { thumbnailUrl } from '../assets'
+import { assetSrc, thumbnailUrl } from '../assets'
 import type { GameDb } from '../data/db'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { CloudCardMeta } from '../cloud/cloudCards'
-import { cardCategory } from '../cloud/cloudCards'
+import { cardCategory, costNumber } from '../cloud/cloudCards'
 import { cloudEnabled } from '../cloud/config'
 import type { SpecRow } from '../cloud/specs'
 import { specsByCard } from '../cloud/specs'
+import type { Owned, Space } from '../cloud/spaces'
+import { canManage, inSpace } from '../cloud/spaces'
 import { parseSavedCardFile } from '../state/savedCards'
 import type { SavedCard } from '../state/savedCards'
 import { exportSavedCardJson } from '../export/exportJson'
 import { AuthGate } from '../auth/AuthForm'
 import { SpecBadge, SpecChips } from '../ui/SpecChips'
+import { SpaceSwitch } from '../ui/SpaceSwitch'
+import { CardPreview } from '../ui/CardPreview'
+import { alertDialog, confirmDialog } from '../ui/dialogs'
 import { t } from '../ui/i18n'
 import './library.css'
 
@@ -41,6 +46,7 @@ function unitInfo(db: GameDb, unitId: number | null) {
     unitName: unit?.HUDName ?? unit?.Name ?? '',
     category: unit?.CategoryType ?? OTHER,
     thumb: thumbnailUrl(unit?.ThumbnailFileName ?? null),
+    cost: unit?.Cost ?? null,
   }
 }
 
@@ -48,6 +54,12 @@ function unitInfo(db: GameDb, unitId: number | null) {
 const CATEGORY_ORDER = [0, 1, 2, 3, 4, 5, 6]
 /** cards whose game unit is unknown go last */
 const OTHER = 99
+
+/** a specialization a card can be put into: one of the same space */
+export function sameSpace(spec: Owned, card: Owned): boolean {
+  const team = card.team_id ?? null
+  return (spec.team_id ?? null) === team && (team != null || spec.created_by === card.created_by)
+}
 
 interface Group<T> {
   /** category id, or null for one ungrouped list */
@@ -94,9 +106,10 @@ function GroupHeading({ db, category, count }: { db: GameDb; category: number | 
 }
 
 /**
- * The card library page (#library): the shared online library (needs a
- * login), filtered by China specialization, and the cards saved in this
- * browser. Opening a card takes it to the card maker.
+ * The card library page (#library): the online library (needs a login) of
+ * the chosen space (the account's own cards, a team's), filtered by
+ * specialization, and cards an older version saved in this browser. A card
+ * opens in a preview; Edit takes it to the card maker.
  */
 export function LibraryPage() {
   const lang = useAppStore((s) => s.lang)
@@ -172,6 +185,8 @@ function OnlineLibrary() {
   const lang = useAppStore((s) => s.lang)
   const db = useAppStore((s) => s.db)
   const account = useAppStore((s) => s.account)
+  const teams = useAppStore((s) => s.teams)
+  const space = useAppStore((s) => s.space)
   const cloudCards = useAppStore((s) => s.cloudCards)
   const cloudListing = useAppStore((s) => s.cloudListing)
   const cloudBusy = useAppStore((s) => s.cloudBusy)
@@ -180,37 +195,50 @@ function OnlineLibrary() {
   const specsNotice = useAppStore((s) => s.specsNotice)
   const refreshCloud = useAppStore((s) => s.refreshCloud)
   const refreshSpecs = useAppStore((s) => s.refreshSpecs)
-  const loadCloudCard = useAppStore((s) => s.loadCloudCard)
+  const refreshTeams = useAppStore((s) => s.refreshTeams)
   const removeCloudCard = useAppStore((s) => s.removeCloudCard)
-  const guardEdits = useAppStore((s) => s.guardEdits)
-  const setView = useAppStore((s) => s.setView)
+  const uploadCardFile = useAppStore((s) => s.uploadCardFile)
+  const exportCloudCard = useAppStore((s) => s.exportCloudCard)
   const [query, setQuery] = useState('')
   const [specFilter, setSpecFilter] = useState<SpecFilter>('all')
   const [mine, setMine] = useState(false)
   const [sort, setSort] = useState<Sort>('game')
-  const uploadCardFile = useAppStore((s) => s.uploadCardFile)
-  const exportCloudCard = useAppStore((s) => s.exportCloudCard)
+  const [viewing, setViewing] = useState<CloudCardMeta | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
+  const me = account?.username ?? null
 
   useEffect(() => {
+    void refreshTeams()
     void refreshCloud()
     void refreshSpecs()
-  }, [refreshCloud, refreshSpecs])
+  }, [refreshTeams, refreshCloud, refreshSpecs])
+  // a specialization of another space is no filter here
+  useEffect(() => setSpecFilter('all'), [space])
 
   const bySpec = useMemo(() => specsByCard(specs), [specs])
   const specsOf = (c: CloudCardMeta) => bySpec.get(c.id.toLowerCase()) ?? []
+  const spaceSpecs = useMemo(() => (specs ?? []).filter((s) => inSpace(s, space, me, teams)), [specs, space, me, teams])
 
-  // search and "mine" narrow the pool; the spec chips show counts within it
+  const spaceCounts = useMemo(() => {
+    const m = new Map<Space, number>([['all', cloudCards.length]])
+    const mineCount = cloudCards.filter((c) => inSpace(c, 'mine', me, teams)).length
+    m.set('mine', mineCount)
+    for (const team of teams) m.set(team.id, cloudCards.filter((c) => c.team_id === team.id).length)
+    return m
+  }, [cloudCards, me, teams])
+
+  // the space, search and "mine" narrow the pool; the spec chips show counts within it
   const pool = useMemo(() => {
     if (!db) return []
     const q = query.trim().toLowerCase()
     return cloudCards.filter((c) => {
-      if (mine && c.created_by !== account?.username) return false
+      if (!inSpace(c, space, me, teams)) return false
+      if (mine && c.created_by !== me) return false
       if (!q) return true
       const { unitName } = unitInfo(db, c.unit_id)
       return `${c.name}\n${c.author}\n${c.editor}\n${unitName}`.toLowerCase().includes(q)
     })
-  }, [db, cloudCards, query, mine, account])
+  }, [db, cloudCards, query, mine, me, space, teams])
 
   const counts = useMemo(() => {
     const m = new Map<SpecFilter, number>([['all', pool.length], ['none', 0]])
@@ -246,15 +274,23 @@ function OnlineLibrary() {
 
   if (!db) return null
 
-  const open = (id: string) =>
-    guardEdits(() => {
-      void loadCloudCard(id).then((ok) => ok && setView('card'))
+  const remove = async (c: CloudCardMeta) => {
+    const ok = await confirmDialog({
+      title: t(lang, 'cloudDeleteTitle'),
+      body: <p>{c.name}</p>,
+      confirm: t(lang, 'delete'),
+      cancel: t(lang, 'cancel'),
+      danger: true,
     })
-  const canDelete = (c: CloudCardMeta) =>
-    account?.role === 'admin' || (!!c.created_by && c.created_by === account?.username)
+    if (ok) {
+      setViewing(null)
+      void removeCloudCard(c.id)
+    }
+  }
 
   return (
     <div className="library-body">
+      <SpaceSwitch counts={spaceCounts} />
       <div className="library-toolbar">
         <input
           className="picker-search library-search"
@@ -262,10 +298,12 @@ function OnlineLibrary() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="library-check">
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
-          {t(lang, 'filterMine')}
-        </label>
+        {space !== 'mine' && (
+          <label className="library-check">
+            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+            {t(lang, 'filterMine')}
+          </label>
+        )}
         <SortSelect sort={sort} onChange={setSort} />
         <span className="library-spacer" />
         <span className="library-count">
@@ -283,17 +321,21 @@ function OnlineLibrary() {
           onChange={async (e) => {
             const files = [...(e.target.files ?? [])]
             e.target.value = ''
+            const bad: string[] = []
             for (const f of files) {
               const entry = parseSavedCardFile(await f.text())
               if (entry) await uploadCardFile(entry)
-              else window.alert(`${t(lang, 'importFailed')}\n${f.name}`)
+              else bad.push(f.name)
             }
+            if (bad.length > 0)
+              await alertDialog({ title: t(lang, 'importFailed'), body: <p>{bad.join('、')}</p>, ok: t(lang, 'ok') })
           }}
         />
         <button
           className="library-button"
           disabled={cloudListing}
           onClick={() => {
+            void refreshTeams()
             void refreshCloud()
             void refreshSpecs()
           }}
@@ -302,26 +344,28 @@ function OnlineLibrary() {
         </button>
       </div>
 
-      <div className="library-specs" role="group" aria-label={t(lang, 'cardSpecsTitle')}>
-        <SpecFilterChip active={specFilter === 'all'} count={counts.get('all') ?? 0} onClick={() => setSpecFilter('all')}>
-          {t(lang, 'filterAll')}
-        </SpecFilterChip>
-        {specs?.map((s) => (
-          <SpecFilterChip
-            key={s.id}
-            active={specFilter === s.id}
-            count={counts.get(s.id) ?? 0}
-            title={s.description || s.name}
-            onClick={() => setSpecFilter(s.id)}
-          >
-            <SpecBadge spec={s} />
-            {s.name || `#${s.id}`}
+      {spaceSpecs.length > 0 && (
+        <div className="library-specs" role="group" aria-label={t(lang, 'cardSpecsTitle')}>
+          <SpecFilterChip active={specFilter === 'all'} count={counts.get('all') ?? 0} onClick={() => setSpecFilter('all')}>
+            {t(lang, 'filterAll')}
           </SpecFilterChip>
-        ))}
-        <SpecFilterChip active={specFilter === 'none'} count={counts.get('none') ?? 0} onClick={() => setSpecFilter('none')}>
-          {t(lang, 'filterUnassigned')}
-        </SpecFilterChip>
-      </div>
+          {spaceSpecs.map((s) => (
+            <SpecFilterChip
+              key={s.id}
+              active={specFilter === s.id}
+              count={counts.get(s.id) ?? 0}
+              title={s.description || s.name}
+              onClick={() => setSpecFilter(s.id)}
+            >
+              <SpecBadge spec={s} />
+              {s.name || `#${s.id}`}
+            </SpecFilterChip>
+          ))}
+          <SpecFilterChip active={specFilter === 'none'} count={counts.get('none') ?? 0} onClick={() => setSpecFilter('none')}>
+            {t(lang, 'filterUnassigned')}
+          </SpecFilterChip>
+        </div>
+      )}
       {specsNotice && (
         <div className="saved-error">
           {t(lang, specsNotice.key)}
@@ -331,8 +375,12 @@ function OnlineLibrary() {
       <Notice />
 
       {cloudListing && cloudCards.length === 0 && <div className="saved-hint">{t(lang, 'cloudLoading')}</div>}
-      {!cloudListing && cloudCards.length === 0 && <div className="saved-hint">{t(lang, 'cloudEmpty')}</div>}
-      {cloudCards.length > 0 && shown.length === 0 && <div className="saved-hint">{t(lang, 'libraryNoMatch')}</div>}
+      {!cloudListing && pool.length === 0 && !query && !mine && (
+        <div className="saved-hint">{t(lang, space === 'mine' ? 'cloudEmptyMine' : 'cloudEmpty')}</div>
+      )}
+      {shown.length === 0 && (query || mine || specFilter !== 'all') && (
+        <div className="saved-hint">{t(lang, 'libraryNoMatch')}</div>
+      )}
 
       {groups.map((g) => (
         <div key={g.category ?? 'all'} className="library-section">
@@ -347,17 +395,33 @@ function OnlineLibrary() {
                 specIds={specsOf(c)}
                 linked={cloudLinked?.id === c.id}
                 busy={cloudBusy}
-                canDelete={canDelete(c)}
-                onOpen={() => open(c.id)}
+                canDelete={canManage(c, account, teams)}
+                onOpen={() => setViewing(c)}
                 onExport={() => void exportCloudCard(c.id)}
-                onDelete={() => {
-                  if (window.confirm(`${t(lang, 'cloudDeleteConfirm')}\n${c.name}`)) void removeCloudCard(c.id)
-                }}
+                onDelete={() => void remove(c)}
               />
             ))}
           </div>
         </div>
       ))}
+
+      {viewing && (
+        <CardPreview
+          unitRef={{ source: 'card', id: viewing.id }}
+          returnTo="library"
+          onClose={() => setViewing(null)}
+          actions={
+            <>
+              <button onClick={() => void exportCloudCard(viewing.id)}>{t(lang, 'exportJson')}</button>
+              {canManage(viewing, account, teams) && (
+                <button className="danger" onClick={() => void remove(viewing)}>
+                  {t(lang, 'delete')}
+                </button>
+              )}
+            </>
+          }
+        />
+      )}
     </div>
   )
 }
@@ -410,8 +474,12 @@ function OnlineTile(props: {
   const setCardSpecs = useAppStore((s) => s.setCardSpecs)
   const [picking, setPicking] = useState(false)
   const pickRef = useRef<HTMLDivElement>(null)
-  const thumb = c.icon || unitInfo(db, c.unit_id).thumb
+  const info = unitInfo(db, c.unit_id)
+  const thumb = assetSrc(c.icon) || info.thumb
+  const cost = costNumber(c.cost) ?? info.cost
   const mySpecs = (specs ?? []).filter((s) => specIds.includes(s.id))
+  // the specializations it can go into: those of its own space
+  const choices = (specs ?? []).filter((s) => sameSpace(s, c))
 
   useEffect(() => {
     if (!picking) return
@@ -424,9 +492,10 @@ function OnlineTile(props: {
 
   return (
     <div className={`library-tile ${props.linked ? 'linked' : ''}`}>
-      <button className="library-tile-main" title={t(lang, 'openCard')} disabled={props.busy} onClick={props.onOpen}>
+      <button className="library-tile-main" title={t(lang, 'openCard')} onClick={props.onOpen}>
         <span className="library-thumb">
           {thumb ? <img src={thumb} alt="" loading="lazy" /> : <span className="library-thumb-empty" />}
+          {cost != null && <span className="library-cost">{cost}</span>}
         </span>
         <span className="library-tile-name">{c.name}</span>
       </button>
@@ -445,23 +514,29 @@ function OnlineTile(props: {
           {c.author || '—'} · {new Date(c.updated_at).toLocaleDateString()}
         </span>
         <div className="library-tile-actions" ref={pickRef}>
-          {specs && (
+          {choices.length > 0 && (
             <button className="library-icon-button" title={t(lang, 'assignSpecs')} onClick={() => setPicking(!picking)}>
               {t(lang, 'assignSpecs')}
             </button>
           )}
-          <button className="library-icon-button" title={t(lang, 'exportJson')} onClick={props.onExport}>
+          <button className="library-icon-button" title={t(lang, 'exportJson')} aria-label={t(lang, 'exportJson')} onClick={props.onExport}>
             ⤓
           </button>
           {props.canDelete && (
-            <button className="library-icon-button danger" title={t(lang, 'delete')} disabled={props.busy} onClick={props.onDelete}>
+            <button
+              className="library-icon-button danger"
+              title={t(lang, 'delete')}
+              aria-label={t(lang, 'delete')}
+              disabled={props.busy}
+              onClick={props.onDelete}
+            >
               ×
             </button>
           )}
-          {picking && specs && (
+          {picking && (
             <div className="library-spec-pop">
               <SpecChips
-                specs={specs}
+                specs={choices}
                 selected={specIds}
                 disabled={specBusy}
                 onToggle={(id) =>
@@ -481,7 +556,6 @@ function LocalLibrary() {
   const db = useAppStore((s) => s.db)
   const authed = useAppStore((s) => s.authed)
   const savedCards = useAppStore((s) => s.savedCards)
-  const saveError = useAppStore((s) => s.saveError)
   const cloudBusy = useAppStore((s) => s.cloudBusy)
   const loadSavedCard = useAppStore((s) => s.loadSavedCard)
   const deleteSavedCard = useAppStore((s) => s.deleteSavedCard)
@@ -500,6 +574,7 @@ function LocalLibrary() {
     () => (db ? arrange(db, shown, sort, (s) => ({ unitId: s.card.unitId, name: s.name, time: s.savedAt })) : []),
     [db, shown, sort],
   )
+  const waiting = savedCards.filter((s) => !s.uploadedId)
 
   if (!db) return null
 
@@ -508,6 +583,31 @@ function LocalLibrary() {
       loadSavedCard(s.id)
       setView('card')
     })
+  const upload = async (s: SavedCard) => {
+    if (
+      s.uploadedId &&
+      !(await confirmDialog({
+        title: t(lang, 'uploadAgainTitle'),
+        body: <p>{s.name}</p>,
+        confirm: t(lang, 'uploadAgain'),
+        cancel: t(lang, 'cancel'),
+      }))
+    )
+      return
+    await uploadSavedCard(s.id)
+  }
+  const remove = async (s: SavedCard) => {
+    if (
+      await confirmDialog({
+        title: t(lang, 'deleteConfirm'),
+        body: <p>{s.name}</p>,
+        confirm: t(lang, 'delete'),
+        cancel: t(lang, 'cancel'),
+        danger: true,
+      })
+    )
+      deleteSavedCard(s.id)
+  }
 
   return (
     <div className="library-body">
@@ -526,16 +626,16 @@ function LocalLibrary() {
         {authed && (
           <button
             className="library-button"
-            disabled={cloudBusy}
+            disabled={cloudBusy || waiting.length === 0}
             onClick={async () => {
-              for (const c of savedCards) await uploadSavedCard(c.id)
+              // only the ones not uploaded yet, one after another
+              for (const c of waiting) await uploadSavedCard(c.id)
             }}
           >
             {t(lang, 'uploadAll')}
           </button>
         )}
       </div>
-      {saveError && <div className="saved-error">{t(lang, 'saveFailed')}</div>}
       <Notice />
       {savedCards.length === 0 && <div className="saved-hint">{t(lang, 'savedEmpty')}</div>}
       {groups.map((g) => (
@@ -553,14 +653,18 @@ function LocalLibrary() {
                     <span className="library-tile-name">{s.name}</span>
                   </button>
                   <div className="library-tile-foot">
-                    <span className="library-tile-meta">{new Date(s.savedAt).toLocaleDateString()}</span>
+                    <span className="library-tile-meta">
+                      {new Date(s.savedAt).toLocaleDateString()}
+                      {s.uploadedId && <span className="library-uploaded"> · {t(lang, 'uploaded')}</span>}
+                    </span>
                     <div className="library-tile-actions">
                       {authed && (
                         <button
                           className="library-icon-button"
                           title={t(lang, 'uploadToCloud')}
+                          aria-label={t(lang, 'uploadToCloud')}
                           disabled={cloudBusy}
-                          onClick={() => void uploadSavedCard(s.id)}
+                          onClick={() => void upload(s)}
                         >
                           ⤒
                         </button>
@@ -568,6 +672,7 @@ function LocalLibrary() {
                       <button
                         className="library-icon-button"
                         title={t(lang, 'exportJson')}
+                        aria-label={t(lang, 'exportJson')}
                         onClick={() => exportSavedCardJson(s)}
                       >
                         ⤓
@@ -575,9 +680,8 @@ function LocalLibrary() {
                       <button
                         className="library-icon-button danger"
                         title={t(lang, 'delete')}
-                        onClick={() => {
-                          if (window.confirm(t(lang, 'deleteConfirm'))) deleteSavedCard(s.id)
-                        }}
+                        aria-label={t(lang, 'delete')}
+                        onClick={() => void remove(s)}
                       >
                         ×
                       </button>

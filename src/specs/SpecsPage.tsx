@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { thumbnailUrl } from '../assets'
+import { assetSrc, thumbnailUrl } from '../assets'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { GameDb } from '../data/db'
 import type { CloudCardMeta } from '../cloud/cloudCards'
-import { cardCategory } from '../cloud/cloudCards'
+import { cardCategory, costNumber } from '../cloud/cloudCards'
 import { CloudAuthError, CloudConflictError, CloudHttpError } from '../cloud/rest'
 import type { SpecInput, SpecRow, SpecUnitRef } from '../cloud/specs'
-import { createSpec, deleteSpec, saveSpec } from '../cloud/specs'
+import { createSpec, deleteSpec, moveSpec, saveSpec } from '../cloud/specs'
+import { canManage, inSpace, memberTeams, spaceTeam } from '../cloud/spaces'
 import { cloudEnabled } from '../cloud/config'
 import { AuthGate } from '../auth/AuthForm'
-import { CardViewer } from '../ui/CardViewer'
+import { CardPreview } from '../ui/CardPreview'
+import { SpaceSwitch } from '../ui/SpaceSwitch'
+import { confirmDialog, openDialog } from '../ui/dialogs'
 import { normalizeSearch } from '../armory/search'
 import { t, type UiStringKey } from '../ui/i18n'
 import '../armory/armory.css'
@@ -67,12 +70,6 @@ function moveRef(units: SpecUnitRef[], moved: SpecUnitRef, target: SpecUnitRef, 
   return rest
 }
 
-/** first number of a card's cost text ("250", "250 pts") */
-function costNumber(text: string | null | undefined): number | null {
-  const m = /-?\d+(?:\.\d+)?/.exec(text ?? '')
-  return m ? Number(m[0]) : null
-}
-
 interface ResolvedUnit {
   ref: SpecUnitRef
   name: string
@@ -90,7 +87,7 @@ function resolveRef(db: GameDb, cards: Map<string, CloudCardMeta>, ref: SpecUnit
     return {
       ref,
       name: meta?.name ?? t(lang, 'deletedCard'),
-      thumb: meta?.icon || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+      thumb: assetSrc(meta?.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
       category: (meta && cardCategory(meta, unit?.CategoryType)) ?? OTHER,
       cost: costNumber(meta?.cost) ?? unit?.Cost ?? null,
       custom: true,
@@ -135,30 +132,38 @@ function SpecEmblem({ name, icon, size }: { name: string; icon: string | null; s
   )
 }
 
+/** the cards a specialization can use: those of its own space */
+function cardsOfSpace(cards: CloudCardMeta[], spec: SpecRow): CloudCardMeta[] {
+  const team = spec.team_id ?? null
+  return cards.filter((c) => (c.team_id ?? null) === team && (team != null || c.created_by === spec.created_by))
+}
+
 /**
- * Custom specializations (#specs): the list on the left, grouped by nation,
- * and the chosen one laid out like the game's deck screen — one row per
- * arsenal category with its point limit on the left and its units (with
- * their cost) to the right. Anyone logged in can add a specialization; each
- * is saved online on its own. Unsaved edits live in the store, so they
- * survive a trip to the card maker.
+ * Custom specializations (#specs): the list on the left (the chosen space's,
+ * grouped by nation) and the chosen one laid out like the game's deck screen
+ * — one row per arsenal category with its point limit on the left and its
+ * units (with their cost) to the right. Anyone logged in can add one to its
+ * own space or a team's; each is saved online on its own. Unsaved edits live
+ * in the store, so they survive a trip to the card maker.
  */
 export function SpecsPage() {
   const lang = useAppStore((s) => s.lang)
   const db = useAppStore((s) => s.db)
   const authed = useAppStore((s) => s.authed)
   const account = useAppStore((s) => s.account)
+  const teams = useAppStore((s) => s.teams)
+  const space = useAppStore((s) => s.space)
   const cloudCards = useAppStore((s) => s.cloudCards)
   const refreshCloud = useAppStore((s) => s.refreshCloud)
+  const refreshTeams = useAppStore((s) => s.refreshTeams)
   const specs = useAppStore((s) => s.specs)
   const loading = useAppStore((s) => s.specsLoading)
   const pageNotice = useAppStore((s) => s.specsNotice)
   const refreshSpecs = useAppStore((s) => s.refreshSpecs)
   const replaceSpec = useAppStore((s) => s.replaceSpec)
   const dropSpec = useAppStore((s) => s.dropSpec)
-  const guardEdits = useAppStore((s) => s.guardEdits)
-  const drafts = useAppStore((s) => s.chinaDrafts)
-  const setDrafts = useAppStore((s) => s.setChinaDrafts)
+  const drafts = useAppStore((s) => s.specDrafts)
+  const setDrafts = useAppStore((s) => s.setSpecDrafts)
   const selected = useAppStore((s) => s.specSelected)
   const selectSpec = useAppStore((s) => s.selectSpec)
 
@@ -167,28 +172,31 @@ export function SpecsPage() {
   const [picker, setPicker] = useState<number | null | undefined>(undefined)
   const [viewing, setViewing] = useState<SpecUnitRef | null>(null)
   const [editingInfo, setEditingInfo] = useState(false)
+  const me = account?.username ?? null
 
   useEffect(() => {
     if (!authed || !cloudEnabled()) return
+    void refreshTeams()
     void refreshSpecs()
     void refreshCloud()
-  }, [authed, refreshSpecs, refreshCloud])
+  }, [authed, refreshTeams, refreshSpecs, refreshCloud])
 
   const cardsById = useMemo(() => new Map(cloudCards.map((c) => [c.id, c])), [cloudCards])
+  const shownSpecs = useMemo(() => (specs ?? []).filter((s) => inSpace(s, space, me, teams)), [specs, space, me, teams])
 
   // specializations by nation, in list order
   const byFaction = useMemo(() => {
     const groups = new Map<string, SpecRow[]>()
-    for (const s of specs ?? []) {
+    for (const s of shownSpecs) {
       const f = (drafts[s.id]?.value.faction ?? s.faction ?? '').trim()
       const list = groups.get(f)
       if (list) list.push(s)
       else groups.set(f, [s])
     }
     return [...groups.entries()]
-  }, [specs, drafts])
+  }, [shownSpecs, drafts])
 
-  const row = specs?.find((s) => s.id === selected) ?? specs?.[0]
+  const row = shownSpecs.find((s) => s.id === selected) ?? shownSpecs[0]
   // a specialization just added opens with its name and nation to fill in
   const justAdded = useRef<number | null>(null)
   useEffect(() => {
@@ -200,7 +208,7 @@ export function SpecsPage() {
   if (!authed)
     return (
       <div className="specs-page single">
-        <AuthGate reason="authGateChina" />
+        <AuthGate reason="authGateSpecs" />
       </div>
     )
   if (!db) return null
@@ -250,14 +258,17 @@ export function SpecsPage() {
   const add = async () => {
     setSaving(true)
     try {
-      const created = await createSpec({
-        name: t(lang, 'newSpecName'),
-        icon: null,
-        description: '',
-        units: [],
-        points: {},
-        faction: value?.faction ?? '',
-      })
+      const created = await createSpec(
+        {
+          name: t(lang, 'newSpecName'),
+          icon: null,
+          description: '',
+          units: [],
+          points: {},
+          faction: value?.faction ?? '',
+        },
+        spaceTeam(space),
+      )
       justAdded.current = created.id
       replaceSpec(created)
       selectSpec(created.id)
@@ -268,7 +279,15 @@ export function SpecsPage() {
     }
   }
   const remove = async () => {
-    if (!row || !window.confirm(`${t(lang, 'deleteSpecConfirm')}\n${value?.name || row.name}`)) return
+    if (!row) return
+    const ok = await confirmDialog({
+      title: t(lang, 'deleteSpecConfirm'),
+      body: <p>{value?.name || row.name}</p>,
+      confirm: t(lang, 'delete'),
+      cancel: t(lang, 'cancel'),
+      danger: true,
+    })
+    if (!ok) return
     setSaving(true)
     try {
       await deleteSpec(row.id)
@@ -279,18 +298,56 @@ export function SpecsPage() {
       setSaving(false)
     }
   }
-  const canDelete = !!row && (account?.role === 'admin' || (!!row.created_by && row.created_by === account?.username))
+  const move = async (team: number | null) => {
+    if (!row || team === (row.team_id ?? null)) return
+    // the specialization's cards made by this account and still in its old
+    // space can go along (teammates could not see them otherwise)
+    const mine = cardsOfSpace(cloudCards, row).filter(
+      (c) => c.created_by === me && (value?.units ?? []).some((u) => u.source === 'card' && u.id === c.id),
+    )
+    let withCards = false
+    if (team != null && mine.length > 0) {
+      const answer = await openDialog({
+        title: t(lang, 'moveSpecTitle'),
+        body: <p>{t(lang, 'moveSpecCards').replace('{count}', String(mine.length))}</p>,
+        choices: [
+          { key: 'cancel', label: t(lang, 'cancel') },
+          { key: 'spec', label: t(lang, 'moveSpecOnly') },
+          { key: 'all', label: t(lang, 'moveSpecWithCards'), kind: 'primary' },
+        ],
+      })
+      if (answer.key !== 'spec' && answer.key !== 'all') return
+      withCards = answer.key === 'all'
+    }
+    setSaving(true)
+    try {
+      const moved = await moveSpec(row.id, team, withCards)
+      replaceSpec(moved)
+      // the draft keeps its edits; it now saves against the new version
+      setDrafts((d) => (d[row.id] ? { ...d, [row.id]: { ...d[row.id]!, version: moved.version } } : d))
+      if (withCards) void refreshCloud()
+      // follow it to its new space
+      useAppStore.getState().setSpace(team ?? 'mine')
+      selectSpec(row.id)
+    } catch (e) {
+      setNotice(failure(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+  const canDelete = !!row && canManage(row, account, teams)
   const factions = byFaction.map(([f]) => f).filter(Boolean)
 
   return (
     <div className="specs-page">
       <aside className="specs-list">
         <div className="specs-list-head">
-          <h2>{t(lang, 'navChina')}</h2>
-          <button className="spec-button" disabled={saving} onClick={() => void add()}>
+          <h2>{t(lang, 'navSpecs')}</h2>
+          <button className="spec-button" disabled={saving || space === 'all'} onClick={() => void add()}>
             {t(lang, 'newSpec')}
           </button>
         </div>
+        <SpaceSwitch className="vertical" />
         {loading && !specs && <div className="saved-hint">{t(lang, 'cloudLoading')}</div>}
         {pageNotice && (
           <div className="saved-error">
@@ -298,25 +355,28 @@ export function SpecsPage() {
             {pageNotice.detail ? `: ${pageNotice.detail}` : ''}
           </div>
         )}
-        {byFaction.map(([faction, list]) => (
-          <div key={faction} className="specs-faction">
-            {faction && <div className="specs-faction-name">{faction}</div>}
-            {list.map((s) => {
-              const v = drafts[s.id]?.value
-              return (
-                <button
-                  key={s.id}
-                  className={`specs-item ${s.id === row?.id ? 'active' : ''}`}
-                  onClick={() => selectSpec(s.id)}
-                >
-                  <SpecEmblem name={v?.name ?? s.name} icon={v ? v.icon : s.icon} size={30} />
-                  <span className="specs-item-name">{(v?.name ?? s.name) || `#${s.id}`}</span>
-                  {drafts[s.id] && <span className="specs-item-dirty" title={t(lang, 'specUnsaved')} />}
-                </button>
-              )
-            })}
-          </div>
-        ))}
+        {specs && shownSpecs.length === 0 && <div className="saved-hint specs-none">{t(lang, 'specsNone')}</div>}
+        <div className="specs-items">
+          {byFaction.map(([faction, list]) => (
+            <div key={faction} className="specs-faction">
+              {faction && <div className="specs-faction-name">{faction}</div>}
+              {list.map((s) => {
+                const v = drafts[s.id]?.value
+                return (
+                  <button
+                    key={s.id}
+                    className={`specs-item ${s.id === row?.id ? 'active' : ''}`}
+                    onClick={() => selectSpec(s.id)}
+                  >
+                    <SpecEmblem name={v?.name ?? s.name} icon={v ? v.icon : s.icon} size={30} />
+                    <span className="specs-item-name">{(v?.name ?? s.name) || `#${s.id}`}</span>
+                    {drafts[s.id] && <span className="specs-item-dirty" title={t(lang, 'specUnsaved')} />}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
       </aside>
 
       <main className="specs-main">
@@ -338,8 +398,9 @@ export function SpecsPage() {
             onSave={() => void save()}
             onRevert={revert}
             onDelete={() => void remove()}
+            onMove={(team) => void move(team)}
             onAddUnits={(category) => setPicker(category)}
-            onOpenUnit={(ref) => guardEdits(() => setViewing(ref))}
+            onOpenUnit={(ref) => setViewing(ref)}
           />
         )}
       </main>
@@ -347,7 +408,7 @@ export function SpecsPage() {
       {row && value && picker !== undefined && (
         <AddUnitsDialog
           db={db}
-          cards={cloudCards}
+          cards={cardsOfSpace(cloudCards, row)}
           specName={value.name}
           selected={value.units}
           initialCategory={picker}
@@ -358,7 +419,7 @@ export function SpecsPage() {
           onClose={() => setPicker(undefined)}
         />
       )}
-      {viewing && <CardViewer unitRef={viewing} returnTo="china" onClose={() => setViewing(null)} />}
+      {viewing && <CardPreview unitRef={viewing} returnTo="specs" onClose={() => setViewing(null)} />}
     </div>
   )
 }
@@ -379,13 +440,18 @@ function SpecDeck(props: {
   onSave(): void
   onRevert(): void
   onDelete(): void
+  onMove(team: number | null): void
   onAddUnits(category: number | null): void
   onOpenUnit(ref: SpecUnitRef): void
 }) {
   const { row, value, dirty, saving, notice, db, cardsById, onChange } = props
   const lang = useAppStore((s) => s.lang)
+  const account = useAppStore((s) => s.account)
+  const teams = useAppStore((s) => s.teams)
   const fileInput = useRef<HTMLInputElement>(null)
   const groups = useMemo(() => groupUnits(db, cardsById, value.units, lang), [value.units, db, cardsById, lang])
+  const joinable = memberTeams(teams)
+  const ownerIsMe = row.created_by === account?.username
 
   // drag to reorder: units move only within their own category row; the
   // order is the order of `units`, so it is saved with the specialization
@@ -441,6 +507,25 @@ function SpecDeck(props: {
                   <option key={f} value={f} />
                 ))}
               </datalist>
+              {props.canDelete && (joinable.length > 0 || row.team_id != null) && (
+                <select
+                  className="cloud-input spec-space"
+                  aria-label={t(lang, 'cardSpace')}
+                  value={row.team_id ?? ''}
+                  disabled={saving}
+                  onChange={(e) => props.onMove(e.target.value === '' ? null : Number(e.target.value))}
+                >
+                  <option value="">{t(lang, ownerIsMe ? 'spaceMine' : 'spaceOwner')}</option>
+                  {joinable.map((team) => (
+                    <option key={team.id} value={team.id}>
+                      {team.name}
+                    </option>
+                  ))}
+                  {row.team_id != null && !joinable.some((team) => team.id === row.team_id) && (
+                    <option value={row.team_id}>{teams.find((x) => x.id === row.team_id)?.name ?? `#${row.team_id}`}</option>
+                  )}
+                </select>
+              )}
             </div>
           ) : (
             <h2>
@@ -546,9 +631,11 @@ function SpecDeck(props: {
                 endDrag()
               }}
             >
-              {units.map((u) => {
+              {units.map((u, i) => {
                 const key = refKey(u.ref)
                 const dropSide = dropAt?.key === key ? dropAt.side : null
+                const before = units[i - 1]
+                const after = units[i + 1]
                 return (
                   <div
                     key={key}
@@ -594,9 +681,29 @@ function SpecDeck(props: {
                       <span className="armory-tile-name">{u.name}</span>
                     </button>
                     {u.custom && !u.missing && <span className="spec-unit-mark" title={t(lang, 'customCard')} />}
+                    {/* on touch screens, where dragging does not work: move left / right */}
+                    <span className="spec-unit-order">
+                      <button
+                        title={t(lang, 'moveLeft')}
+                        aria-label={t(lang, 'moveLeft')}
+                        disabled={!before}
+                        onClick={() => before && reorder(u.ref, before.ref, 'before')}
+                      >
+                        ‹
+                      </button>
+                      <button
+                        title={t(lang, 'moveRight')}
+                        aria-label={t(lang, 'moveRight')}
+                        disabled={!after}
+                        onClick={() => after && reorder(u.ref, after.ref, 'after')}
+                      >
+                        ›
+                      </button>
+                    </span>
                     <button
                       className="spec-unit-remove"
                       title={t(lang, 'remove')}
+                      aria-label={t(lang, 'remove')}
                       onClick={() => onChange({ ...value, units: value.units.filter((r) => !sameRef(r, u.ref)) })}
                     >
                       ×
@@ -605,7 +712,7 @@ function SpecDeck(props: {
                 )
               })}
               {cat !== OTHER && (
-                <button className="spec-unit-add" title={t(lang, 'addUnits')} onClick={() => props.onAddUnits(cat)}>
+                <button className="spec-unit-add" title={t(lang, 'addUnits')} aria-label={t(lang, 'addUnits')} onClick={() => props.onAddUnits(cat)}>
                   +
                 </button>
               )}
@@ -617,8 +724,8 @@ function SpecDeck(props: {
   )
 }
 
-/** Pick units for a specialization: custom cards from the online library or
- *  stock game units, narrowed by arsenal category; clicking toggles a unit. */
+/** Pick units for a specialization: custom cards of its space or stock game
+ *  units, narrowed by arsenal category; clicking toggles a unit. */
 function AddUnitsDialog(props: {
   db: GameDb
   cards: CloudCardMeta[]
@@ -650,7 +757,7 @@ function AddUnitsDialog(props: {
           name: c.name,
           sub: c.author,
           cost: costNumber(c.cost) ?? unit?.Cost ?? null,
-          thumb: c.icon || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+          thumb: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
         }))
     return db
       .armoryUnits()

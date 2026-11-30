@@ -14,7 +14,6 @@ const LOGIN_FAILURE: Record<Exclude<LoginResult, 'ok'>, UiStringKey> = {
 const REGISTER_FAILURE: Record<Exclude<RegisterResult, 'ok'>, UiStringKey> = {
   username: 'registerUsername',
   password: 'registerPassword',
-  invite: 'registerInvite',
   taken: 'registerTaken',
   busy: 'loginBusy',
   error: 'loginError',
@@ -25,7 +24,7 @@ const USERNAME_OK = /^[^\s/\\]{2,24}$/u
 
 export type AuthMode = 'login' | 'register'
 
-/** Log in, or sign up with an invite code (and be logged in right away). */
+/** Log in, or sign up (and be logged in right away). */
 export function AuthForm({ initialMode = 'login', onDone }: { initialMode?: AuthMode; onDone?(): void }) {
   const lang = useAppStore((s) => s.lang)
   const login = useAppStore((s) => s.login)
@@ -36,7 +35,6 @@ export function AuthForm({ initialMode = 'login', onDone }: { initialMode?: Auth
   const [password, setPassword] = useState('')
   const [password2, setPassword2] = useState('')
   const [displayName, setDisplayName] = useState('')
-  const [inviteCode, setInviteCode] = useState('')
   const [failure, setFailure] = useState<UiStringKey | null>(null)
   const [busy, setBusy] = useState(false)
   const registering = mode === 'register'
@@ -48,11 +46,10 @@ export function AuthForm({ initialMode = 'login', onDone }: { initialMode?: Auth
       if (!USERNAME_OK.test(name) || [...name].length > 24) return setFailure('registerUsername')
       if (password.length < 6) return setFailure('registerPassword')
       if (password !== password2) return setFailure('registerMismatch')
-      if (!inviteCode.trim()) return setFailure('registerInvite')
     }
     setBusy(true)
     const result = registering
-      ? await register({ username, password, inviteCode, displayName })
+      ? await register({ username, password, displayName })
       : await login(username, password)
     setBusy(false)
     if (result === 'ok') {
@@ -142,16 +139,6 @@ export function AuthForm({ initialMode = 'login', onDone }: { initialMode?: Auth
               autoComplete="new-password"
               value={password2}
               onChange={(e) => setPassword2(e.target.value)}
-            />
-          </label>
-          <label className="auth-field">
-            <span>{t(lang, 'inviteCode')}</span>
-            <input
-              className="cloud-input"
-              autoComplete="off"
-              value={inviteCode}
-              maxLength={64}
-              onChange={(e) => setInviteCode(e.target.value)}
             />
           </label>
         </>

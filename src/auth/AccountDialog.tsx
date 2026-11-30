@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useAppStore } from '../state/store'
-import type { AdminOverview } from '../cloud/account'
-import { adminOverview, adminResetPassword, adminSetInviteCode, adminSetRole } from '../cloud/account'
-import { CloudAuthError, CloudHttpError } from '../cloud/rest'
+import { removeTeamMember } from '../cloud/account'
+import { isAdmin } from './auth'
 import type { UiStringKey } from '../ui/i18n'
 import { t } from '../ui/i18n'
+import { confirmDialog } from '../ui/dialogs'
 import './auth.css'
 
 type Notice = { kind: 'ok' | 'error'; key: UiStringKey; detail?: string } | null
+
+const ROLE_KEY: Record<'superadmin' | 'admin' | 'member', UiStringKey> = {
+  superadmin: 'roleSuper',
+  admin: 'roleAdmin',
+  member: 'roleMember',
+}
 
 function NoticeLine({ notice }: { notice: Notice }) {
   const lang = useAppStore((s) => s.lang)
@@ -20,8 +26,8 @@ function NoticeLine({ notice }: { notice: Notice }) {
   )
 }
 
-/** Account settings: display name, password, and for admins the invite
- *  code and the accounts list. */
+/** Account settings: display name, password, the account's teams, and for
+ *  admins the way to the account management page. */
 export function AccountDialog() {
   const open = useAppStore((s) => s.accountDialog)
   const openAccount = useAppStore((s) => s.openAccount)
@@ -34,7 +40,7 @@ export function AccountDialog() {
           ×
         </button>
         <AccountSettings />
-        {account.role === 'admin' && <AdminSection />}
+        <TeamsSection />
       </div>
     </div>
   )
@@ -47,6 +53,8 @@ function AccountSettings() {
   const setDisplayName = useAppStore((s) => s.setDisplayName)
   const changePassword = useAppStore((s) => s.changePassword)
   const logout = useAppStore((s) => s.logout)
+  const openAccount = useAppStore((s) => s.openAccount)
+  const setView = useAppStore((s) => s.setView)
   const [name, setName] = useState(account.displayName)
   const [nameNotice, setNameNotice] = useState<Notice>(null)
   const [oldPw, setOldPw] = useState('')
@@ -92,15 +100,25 @@ function AccountSettings() {
           <h3>{account.displayName || account.username}</h3>
           <div className="auth-hint">
             {t(lang, 'account')}: {account.username} ·{' '}
-            <span className={`role-badge ${account.role}`}>
-              {t(lang, account.role === 'admin' ? 'roleAdmin' : 'roleMember')}
-            </span>
+            <span className={`role-badge ${account.role}`}>{t(lang, ROLE_KEY[account.role])}</span>
           </div>
         </div>
         <button className="account-logout" onClick={logout}>
           {t(lang, 'logout')}
         </button>
       </div>
+
+      {isAdmin(account) && (
+        <button
+          className="auth-small account-admin-link"
+          onClick={() => {
+            openAccount(false)
+            setView('admin')
+          }}
+        >
+          {t(lang, 'adminPage')} →
+        </button>
+      )}
 
       <section className="account-section">
         <h4>{t(lang, 'displayName')}</h4>
@@ -167,132 +185,54 @@ function AccountSettings() {
   )
 }
 
-function adminError(e: unknown): Notice {
-  if (e instanceof CloudAuthError) return null
-  if (e instanceof CloudHttpError) {
-    if (e.reason === 'last_admin') return { kind: 'error', key: 'lastAdmin' }
-    if (e.reason === 'code') return { kind: 'error', key: 'inviteCodeInvalid' }
-    if (e.reason === 'password') return { kind: 'error', key: 'registerPassword' }
-  }
-  return { kind: 'error', key: 'actionFailed', detail: e instanceof Error ? e.message : String(e) }
-}
-
-/** Admins: the invite code that works for signing up, and every account. */
-function AdminSection() {
+/** The teams the account is in; a member may leave one (its manager keeps it). */
+function TeamsSection() {
   const lang = useAppStore((s) => s.lang)
-  const me = useAppStore((s) => s.account)!
-  const refreshAccount = useAppStore((s) => s.refreshAccount)
-  const [data, setData] = useState<AdminOverview | null>(null)
-  const [code, setCode] = useState('')
+  const account = useAppStore((s) => s.account)!
+  const teams = useAppStore((s) => s.teams)
+  const refreshTeams = useAppStore((s) => s.refreshTeams)
+  const refreshCloud = useAppStore((s) => s.refreshCloud)
+  const refreshSpecs = useAppStore((s) => s.refreshSpecs)
   const [notice, setNotice] = useState<Notice>(null)
-  const [busy, setBusy] = useState(false)
+  const mine = teams.filter((team) => team.member)
 
-  const run = useCallback(async (action: () => Promise<AdminOverview | void>, done?: UiStringKey) => {
-    setBusy(true)
-    setNotice(null)
+  const leave = async (id: number, name: string) => {
+    const ok = await confirmDialog({
+      title: t(lang, 'teamLeaveTitle').replace('{name}', name),
+      body: <p>{t(lang, 'teamLeaveBody')}</p>,
+      confirm: t(lang, 'teamLeave'),
+      cancel: t(lang, 'cancel'),
+      danger: true,
+    })
+    if (!ok) return
     try {
-      const next = await action()
-      if (next) setData(next)
-      if (done) setNotice({ kind: 'ok', key: done })
+      await removeTeamMember(id, account.username)
+      await refreshTeams()
+      void refreshCloud()
+      void refreshSpecs()
     } catch (e) {
-      setNotice(adminError(e))
-    } finally {
-      setBusy(false)
+      setNotice({ kind: 'error', key: 'actionFailed', detail: e instanceof Error ? e.message : String(e) })
     }
-  }, [])
-
-  useEffect(() => {
-    void run(adminOverview)
-  }, [run])
-
-  const active = data?.invites.filter((i) => i.active) ?? []
+  }
 
   return (
-    <section className="account-section admin-section">
-      <h4>{t(lang, 'adminTitle')}</h4>
-      <NoticeLine notice={notice} />
-      <div className="admin-invite">
-        <div className="admin-label">{t(lang, 'inviteCodeCurrent')}</div>
-        <div className="admin-codes">
-          {data && active.length === 0 && <span className="auth-hint">{t(lang, 'inviteCodeNone')}</span>}
-          {active.map((i) => (
-            <span key={i.code} className="admin-code">
-              <code>{i.code}</code>
-              <span className="auth-hint">
-                {t(lang, 'inviteUses')} {i.uses}
-              </span>
-            </span>
-          ))}
+    <section className="account-section">
+      <h4>{t(lang, 'myTeams')}</h4>
+      {mine.length === 0 && <div className="auth-hint">{t(lang, 'myTeamsNone')}</div>}
+      {mine.map((team) => (
+        <div key={team.id} className="account-team">
+          <span className="account-team-name">{team.name}</span>
+          <span className="auth-hint">
+            {team.members.map((m) => m.display_name || m.username).join('、')}
+          </span>
+          {!team.manages && (
+            <button className="cloud-link" onClick={() => void leave(team.id, team.name)}>
+              {t(lang, 'teamLeave')}
+            </button>
+          )}
         </div>
-        <form
-          className="account-row"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const next = code.trim()
-            if (next.length < 4 || next.length > 64) return setNotice({ kind: 'error', key: 'inviteCodeInvalid' })
-            void run(() => adminSetInviteCode(next)).then(() => setCode(''))
-          }}
-        >
-          <input
-            className="cloud-input"
-            placeholder={t(lang, 'inviteCodeNew')}
-            value={code}
-            maxLength={64}
-            onChange={(e) => setCode(e.target.value)}
-          />
-          <button className="auth-small" type="submit" disabled={busy || !code.trim()}>
-            {t(lang, 'inviteCodeSet')}
-          </button>
-        </form>
-      </div>
-
-      <div className="admin-label">{t(lang, 'membersTitle')}</div>
-      <div className="admin-members">
-        {data?.accounts.map((a) => {
-          const self = a.username === me.username
-          return (
-            <div key={a.username} className="admin-member">
-              <span className="account-avatar">{(a.display_name || a.username).slice(0, 1)}</span>
-              <span className="admin-member-name">
-                <b>{a.display_name || a.username}</b>
-                <span className="auth-hint">
-                  {a.username} {self ? t(lang, 'you') : ''} · {t(lang, 'registeredAt')}{' '}
-                  {new Date(a.created_at).toLocaleDateString()}
-                </span>
-              </span>
-              <span className={`role-badge ${a.role}`}>{t(lang, a.role === 'admin' ? 'roleAdmin' : 'roleMember')}</span>
-              <button
-                className="cloud-link"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const next = await adminSetRole(a.username, a.role === 'admin' ? 'member' : 'admin')
-                    // demoting yourself closes this section
-                    if (self) await refreshAccount()
-                    return next
-                  })
-                }
-              >
-                {t(lang, a.role === 'admin' ? 'makeMember' : 'makeAdmin')}
-              </button>
-              {!self && (
-                <button
-                  className="cloud-link"
-                  disabled={busy}
-                  onClick={() => {
-                    const pw = window.prompt(`${t(lang, 'resetPasswordPrompt')} ${a.username}`)
-                    if (pw == null) return
-                    if (pw.length < 6) return setNotice({ kind: 'error', key: 'registerPassword' })
-                    void run(async () => void (await adminResetPassword(a.username, pw)), 'resetPasswordDone')
-                  }}
-                >
-                  {t(lang, 'resetPassword')}
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
+      ))}
+      <NoticeLine notice={notice} />
     </section>
   )
 }

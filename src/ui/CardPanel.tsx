@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../state/store'
 import { cloudEnabled } from '../cloud/config'
 import { specsByCard } from '../cloud/specs'
+import type { Owned } from '../cloud/spaces'
+import { canManage, memberTeams } from '../cloud/spaces'
 import { parseSavedCardFile } from '../state/savedCards'
 import { exportSavedCardJson } from '../export/exportJson'
 import { SpecChips } from './SpecChips'
@@ -10,8 +12,9 @@ import { t } from './i18n'
 
 /**
  * Card maker, right sidebar top: where the displayed card lives (the online
- * library, or nowhere yet), saving it there, JSON export/import, and which
- * specializations it is in. Saving and specializations need a login.
+ * library, in which space, or nowhere yet), saving it there, JSON
+ * export/import, and which specializations it is in. Saving and
+ * specializations need a login.
  */
 export function CardPanel() {
   const lang = useAppStore((s) => s.lang)
@@ -23,6 +26,11 @@ export function CardPanel() {
   const selection = useAppStore((s) => s.selection)
   const dirty = useAppStore((s) => s.dirty)
   const authed = useAppStore((s) => s.authed)
+  const account = useAppStore((s) => s.account)
+  const teams = useAppStore((s) => s.teams)
+  const saveSpace = useAppStore((s) => s.saveSpace)
+  const setSaveSpace = useAppStore((s) => s.setSaveSpace)
+  const moveCard = useAppStore((s) => s.moveCard)
   const cloudLinked = useAppStore((s) => s.cloudLinked)
   const cloudCards = useAppStore((s) => s.cloudCards)
   const cloudBusy = useAppStore((s) => s.cloudBusy)
@@ -47,14 +55,25 @@ export function CardPanel() {
     if (online && authed && !specs && !specsLoading && !specsNotice) void refreshSpecs()
   }, [online, authed, specs, specsLoading, specsNotice, refreshSpecs])
 
+  const meta = cloudLinked ? cloudCards.find((c) => c.id === cloudLinked.id) : undefined
+  // where the card is (online) or will go (not yet uploaded)
+  const place: Owned = meta ?? { created_by: account?.username ?? null, team_id: saveSpace }
+
   const linkedSpecIds = useMemo(
     () => (cloudLinked ? (specsByCard(specs).get(cloudLinked.id.toLowerCase()) ?? []) : []),
     [specs, cloudLinked],
   )
+  // the specializations of the card's own space
+  const spaceSpecs = useMemo(() => {
+    const team = place.team_id ?? null
+    return (specs ?? []).filter((s) => (s.team_id ?? null) === team && (team != null || s.created_by === place.created_by))
+  }, [specs, place.team_id, place.created_by])
 
   if (!card) return null
-  const meta = cloudLinked ? cloudCards.find((c) => c.id === cloudLinked.id) : undefined
   const selected = cloudLinked ? linkedSpecIds : pendingSpecIds
+  const joinable = memberTeams(teams)
+  const mayMove = !!meta && canManage(meta, account, teams)
+  const ownerIsMe = !meta || meta.created_by === account?.username
 
   const toggle = (specId: number) => {
     if (!cloudLinked) return togglePendingSpec(specId)
@@ -71,6 +90,10 @@ export function CardPanel() {
       selection,
       card,
     })
+  const spaceLabel = (team: number | null) =>
+    team == null
+      ? t(lang, ownerIsMe ? 'spaceMine' : 'spaceOwner')
+      : (teams.find((x) => x.id === team)?.name ?? `#${team}`)
 
   return (
     <div className="card-panel">
@@ -106,6 +129,35 @@ export function CardPanel() {
           ))}
         </select>
       </label>
+
+      {online && authed && (joinable.length > 0 || (meta && meta.team_id != null)) && (
+        <label className="card-category">
+          <span>{t(lang, cloudLinked ? 'cardSpace' : 'saveTo')}</span>
+          {cloudLinked && !mayMove ? (
+            <span className="card-space-name">{spaceLabel(place.team_id ?? null)}</span>
+          ) : (
+            <select
+              value={place.team_id ?? ''}
+              disabled={cloudBusy}
+              onChange={(e) => {
+                const team = e.target.value === '' ? null : Number(e.target.value)
+                if (cloudLinked) void moveCard(cloudLinked.id, team)
+                else setSaveSpace(team)
+              }}
+            >
+              <option value="">{spaceLabel(null)}</option>
+              {joinable.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+              {place.team_id != null && !joinable.some((team) => team.id === place.team_id) && (
+                <option value={place.team_id}>{spaceLabel(place.team_id)}</option>
+              )}
+            </select>
+          )}
+        </label>
+      )}
 
       {online && authed && (
         <div className="card-save">
@@ -155,13 +207,13 @@ export function CardPanel() {
         </div>
       )}
 
-      {online && authed && (
+      {online && authed && (specs == null || spaceSpecs.length > 0 || specsNotice) && (
         <div className="card-specs">
           <div className="card-specs-title">
             <h4>{t(lang, 'cardSpecsTitle')}</h4>
           </div>
           {specs ? (
-            <SpecChips specs={specs} selected={selected} disabled={specBusy || cloudBusy} onToggle={toggle} />
+            <SpecChips specs={spaceSpecs} selected={selected} disabled={specBusy || cloudBusy} onToggle={toggle} />
           ) : specsNotice ? (
             <div className="saved-error">
               {t(lang, specsNotice.key)}

@@ -1,7 +1,8 @@
 // Client for the custom specializations: the `specs` table on the same
 // server as the card library (ids 1–6 are the China Mod's; new ones get the
 // next id). Each row holds a specialization's name, nation/side, icon (image
-// data URL), description, points per category and assigned units. Schema:
+// data URL), description, points per category and assigned units. Like
+// cards, each belongs to its maker and optionally to a team. Schema:
 // server/schema.sql.
 
 import { CloudConflictError, endpoint, headers, request, rpc } from './rest'
@@ -31,6 +32,8 @@ export interface SpecRow {
   sort?: number
   /** account that added it (set by the server; null for the first six) */
   created_by?: string | null
+  /** the team it is shared with; null = its maker's own space */
+  team_id?: number | null
 }
 
 export type SpecPoints = Record<string, number>
@@ -46,18 +49,24 @@ export function listSpecs(): Promise<SpecRow[]> {
   return request<SpecRow[]>(endpoint(TABLE, '?select=*&order=sort.asc,id.asc'), { headers: headers() }, TABLE)
 }
 
-/** Add a specialization; the server picks its id. */
-export async function createSpec(input: SpecInput): Promise<SpecRow> {
+/** Add a specialization to a team, or (null) to the account's own space; the
+ *  server picks its id. */
+export async function createSpec(input: SpecInput, teamId: number | null): Promise<SpecRow> {
   const rows = await request<SpecRow[]>(
     endpoint(TABLE, ''),
-    { method: 'POST', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(input) },
+    {
+      method: 'POST',
+      headers: headers({ Prefer: 'return=representation' }),
+      body: JSON.stringify({ ...input, team_id: teamId }),
+    },
     TABLE,
   )
   if (!rows[0]) throw new Error('empty response')
   return rows[0]
 }
 
-/** Delete a specialization (its creator or an admin only: 403 "not_owner"). */
+/** Delete a specialization (its maker, its team's manager or the super
+ *  administrator only: 403 "not_owner"). */
 export async function deleteSpec(id: number): Promise<void> {
   await request<null>(endpoint(TABLE, `?id=eq.${id}`), { method: 'DELETE', headers: headers() }, TABLE)
 }
@@ -75,6 +84,12 @@ export async function saveSpec(id: number, version: number, input: SpecInput): P
   )
   if (!rows[0]) throw new CloudConflictError()
   return rows[0]
+}
+
+/** Move a specialization to a team, or (null) back to its maker's own space;
+ *  with `withCards`, the mover's own cards in it go along. */
+export function moveSpec(id: number, teamId: number | null, withCards: boolean): Promise<SpecRow> {
+  return rpc<SpecRow>('move_spec', { spec_id: id, team_id: teamId, with_cards: withCards })
 }
 
 /** Put an online card into exactly these specializations (none = []); the

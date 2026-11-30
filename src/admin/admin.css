@@ -1,0 +1,85 @@
+/* Account management (#admin): teams and accounts */
+
+.admin-page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 16px 20px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.admin-page h2 { font-size: 18px; color: #e8b23a; }
+.admin-section { display: flex; flex-direction: column; gap: 8px; }
+.admin-section h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8b98a5;
+  border-bottom: 1px solid #2a323c;
+  padding-bottom: 6px;
+}
+.admin-count { font-size: 11px; color: #56637a; margin-left: 4px; }
+.admin-meta { font-size: 11px; color: #8b98a5; font-weight: 400; }
+.admin-row-form { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.admin-row-form .cloud-input { flex: 0 1 260px; }
+
+.admin-teams { display: flex; flex-direction: column; gap: 8px; }
+.admin-team {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #171c22;
+  border: 1px solid #2a323c;
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.admin-team-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.admin-team-title { font-size: 14px; color: #e8eef4; }
+.admin-team-name { font-weight: 700; font-size: 13px; }
+.admin-team-head .cloud-link.danger { margin-left: auto; }
+.admin-members-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.admin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  background: #10151a;
+  border: 1px solid #2a323c;
+  border-radius: 12px;
+  padding: 2px 6px 2px 9px;
+}
+.admin-chip button {
+  background: none;
+  border: none;
+  color: #6f7c89;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}
+.admin-chip button:hover:not(:disabled) { color: #ff7b6b; }
+.admin-add { display: inline-flex; gap: 6px; align-items: center; }
+.admin-add select { max-width: 220px; }
+
+.admin-accounts { display: flex; flex-direction: column; gap: 4px; }
+.admin-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #10151a;
+  border: 1px solid #2a323c;
+  border-radius: 3px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+.admin-account-name { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 2px; }
+.admin-account-name b { font-size: 13px; color: #e8eef4; }
+.admin-account-name .admin-meta { overflow-wrap: anywhere; }
+.admin-actions { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+.cloud-link.danger { color: #ff9b8b; }
+.cloud-link.danger:hover:not(:disabled) { color: #ff7b6b; }
+
+@media (max-width: 760px) {
+  .admin-page { padding: 12px 10px 32px; }
+  .admin-actions { width: 100%; padding-left: 34px; }
+}

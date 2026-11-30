@@ -1,44 +1,70 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { View } from './state/store'
 import { useAppStore, viewFromHash } from './state/store'
+import { hasUnsavedWork, offerDrafts, startAutosave } from './state/autosave'
 import { AppHeader } from './ui/AppHeader'
 import { ArmoryPage } from './armory/ArmoryPage'
-import { CardMaker } from './maker/CardMaker'
 import { exportSavedCardJson } from './export/exportJson'
-import { SpecsPage } from './specs/SpecsPage'
-import { LibraryPage } from './library/LibraryPage'
 import { AuthDialog } from './auth/AuthForm'
 import { AccountDialog } from './auth/AccountDialog'
+import { DialogHost } from './ui/dialogs'
 import { t } from './ui/i18n'
 import './app.css'
+
+// the pages besides the arsenal load when first opened
+const CardMaker = lazy(() => import('./maker/CardMaker').then((m) => ({ default: m.CardMaker })))
+const LibraryPage = lazy(() => import('./library/LibraryPage').then((m) => ({ default: m.LibraryPage })))
+const SpecsPage = lazy(() => import('./specs/SpecsPage').then((m) => ({ default: m.SpecsPage })))
+const AdminPage = lazy(() => import('./admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 /** the address of each page (the arsenal, the first page, has none) */
 const VIEW_HASH: Partial<Record<View, string>> = {
   card: '#maker',
   log: '#maker',
   library: '#library',
-  china: '#specs',
+  specs: '#specs',
+  admin: '#admin',
 }
 
 export default function App() {
-  const { db, loadError, lang, view, pendingAction } = useAppStore()
+  const db = useAppStore((s) => s.db)
+  const loadError = useAppStore((s) => s.loadError)
+  const lang = useAppStore((s) => s.lang)
+  const view = useAppStore((s) => s.view)
+  const pendingAction = useAppStore((s) => s.pendingAction)
   const load = useAppStore((s) => s.load)
   const setView = useAppStore((s) => s.setView)
-  const authed = useAppStore((s) => s.authed)
-  const refreshAccount = useAppStore((s) => s.refreshAccount)
-  const refreshCloud = useAppStore((s) => s.refreshCloud)
 
   useEffect(() => {
     void load()
   }, [load])
 
-  // a login remembered in this browser: who it is, and the online list
+  // a login remembered in this browser: who it is, its teams, the online list
   useEffect(() => {
-    if (!authed) return
-    void refreshAccount()
-    void refreshCloud()
-    // only when the page opens; logging in fetches these itself
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const s = useAppStore.getState()
+    if (!s.authed) return
+    void s.refreshAccount()
+    void s.refreshTeams()
+    void s.refreshCloud()
+  }, [])
+
+  // unsaved work is kept as a draft while it is edited; once the game data
+  // is in, drafts a closed page left behind are offered back
+  useEffect(() => {
+    if (!db) return
+    startAutosave()
+    void offerDrafts()
+  }, [db])
+
+  // closing or reloading the page with unsaved work asks first
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!hasUnsavedWork()) return
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
   // Pages have their own addresses (…/BA-Forge/#maker, #library, #specs):
@@ -70,24 +96,31 @@ export default function App() {
   return (
     <div className="app">
       <AppHeader />
-      {view === 'units' ? (
-        <main className="page">
-          <ArmoryPage />
-        </main>
-      ) : view === 'library' ? (
-        <main className="page page-full">
-          <LibraryPage />
-        </main>
-      ) : view === 'china' ? (
-        <main className="page page-full">
-          <SpecsPage />
-        </main>
-      ) : (
-        <CardMaker />
-      )}
+      <Suspense fallback={<div className="page app-loading-page">{t(lang, 'cloudLoading')}</div>}>
+        {view === 'units' ? (
+          <main className="page">
+            <ArmoryPage />
+          </main>
+        ) : view === 'library' ? (
+          <main className="page page-full">
+            <LibraryPage />
+          </main>
+        ) : view === 'specs' ? (
+          <main className="page page-full">
+            <SpecsPage />
+          </main>
+        ) : view === 'admin' ? (
+          <main className="page page-full">
+            <AdminPage />
+          </main>
+        ) : (
+          <CardMaker />
+        )}
+      </Suspense>
       {pendingAction && <UnsavedDialog />}
       <AuthDialog />
       <AccountDialog />
+      <DialogHost />
     </div>
   )
 }
