@@ -1,0 +1,21 @@
+# dependencies and build output
+node_modules
+dist
+dist-ssr
+*.local
+
+# logs
+logs
+*.log
+npm-debug.log*
+
+# editors and system files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.sw?
+
+# local reference screenshots
+/samples
