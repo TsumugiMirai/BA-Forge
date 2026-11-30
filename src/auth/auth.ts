@@ -1,10 +1,9 @@
-// Accounts in front of the online features (card library, China
-// specialization setup). People register with an invite code or log in; the
-// server (POST /rpc/register, /rpc/login, see server/schema.sql) answers with
-// a token that every API request then carries, plus who the account is.
-// Without a token the server hands out no data. Both are remembered in this
-// browser until the token expires (30 days); making cards and saving them in
-// this browser needs no account.
+// Accounts in front of the online features (card library, custom
+// specializations). Anyone can sign up; the server (POST /rpc/register,
+// /rpc/login, see server/schema.sql) answers with a token that every API
+// request then carries, plus who the account is. Without a token the server
+// hands out no data. Both are remembered in this browser until the token
+// expires (30 days); looking at game units and making cards needs no account.
 
 import { CLOUD_URL } from '../cloud/config'
 
@@ -13,7 +12,9 @@ const STORAGE_KEY = 'ba-recard.token'
 const OLD_STORAGE_KEY = 'ba-recard.auth'
 const TIMEOUT_MS = 20000
 
-export type Role = 'admin' | 'member'
+/** superadmin: the account "admin", manages accounts and sees everything;
+ *  admin: may create teams; member: everyone else */
+export type Role = 'superadmin' | 'admin' | 'member'
 
 export interface Account {
   username: string
@@ -21,6 +22,9 @@ export interface Account {
   displayName: string
   role: Role
 }
+
+export const isAdmin = (a: Pick<Account, 'role'> | null | undefined) => a?.role === 'admin' || a?.role === 'superadmin'
+export const isSuper = (a: Pick<Account, 'role'> | null | undefined) => a?.role === 'superadmin'
 
 interface Session {
   token: string
@@ -32,17 +36,20 @@ interface Session {
 }
 
 export type LoginResult = 'ok' | 'wrong' | 'busy' | 'error'
-export type RegisterResult = 'ok' | 'username' | 'password' | 'invite' | 'taken' | 'busy' | 'error'
+export type RegisterResult = 'ok' | 'username' | 'password' | 'taken' | 'busy' | 'error'
 
 export interface RegisterInput {
   username: string
   password: string
-  inviteCode: string
   displayName: string
 }
 
 let session: Session | null = readSession()
 let onExpired: (() => void) | null = null
+
+function parseRole(role: unknown): Role {
+  return role === 'superadmin' || role === 'admin' ? role : 'member'
+}
 
 /** the account fields of a server answer ({username, display_name, role}) */
 export function parseAccount(value: unknown): Account | null {
@@ -51,7 +58,7 @@ export function parseAccount(value: unknown): Account | null {
   return {
     username: v.username,
     displayName: typeof v.display_name === 'string' ? v.display_name : '',
-    role: v.role === 'admin' ? 'admin' : 'member',
+    role: parseRole(v.role),
   }
 }
 
@@ -83,8 +90,9 @@ function keep(s: Session | null): void {
   }
 }
 
-/** keep the token of a login/register answer; false when it is malformed */
-function keepAnswer(body: unknown): boolean {
+/** Keep the token of a login/register (or password change) answer; false
+ *  when it is malformed. */
+export function keepLogin(body: unknown): boolean {
   const b = body as { token?: unknown; expires_at?: unknown } | null
   if (!b || typeof b.token !== 'string' || typeof b.expires_at !== 'number') return false
   keep({ token: b.token, expiresAt: b.expires_at * 1000, account: parseAccount(body) })
@@ -113,29 +121,27 @@ export async function login(account: string, password: string): Promise<LoginRes
     if (res.status === 401 || res.status === 403) return 'wrong'
     if (res.status === 429) return 'busy'
     if (!res.ok) return 'error'
-    return keepAnswer(await res.json()) ? 'ok' : 'error'
+    return keepLogin(await res.json()) ? 'ok' : 'error'
   } catch {
     return 'error'
   }
 }
 
-/** Create an account (needs a valid invite code) and log in with it. */
+/** Create an account and log in with it. */
 export async function register(input: RegisterInput): Promise<RegisterResult> {
   try {
     const res = await post('rpc/register', {
       username: input.username.trim(),
       password: input.password,
-      invite_code: input.inviteCode.trim(),
       display_name: input.displayName.trim(),
     })
     if (res.status === 429) return 'busy'
     if (!res.ok) {
       const reason = ((await res.json().catch(() => null)) as { message?: string } | null)?.message
-      if (reason === 'username' || reason === 'password' || reason === 'invite' || reason === 'taken')
-        return reason
+      if (reason === 'username' || reason === 'password' || reason === 'taken') return reason
       return 'error'
     }
-    return keepAnswer(await res.json()) ? 'ok' : 'error'
+    return keepLogin(await res.json()) ? 'ok' : 'error'
   } catch {
     return 'error'
   }
@@ -171,7 +177,8 @@ export function onLoginExpired(handler: () => void): void {
   onExpired = handler
 }
 
-/** the server answered 401: the token expired or the password changed */
+/** the server answered 401: the token expired, the password was changed
+ *  elsewhere, or the account was deleted */
 export function loginRejected(): void {
   keep(null)
   onExpired?.()

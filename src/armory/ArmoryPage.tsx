@@ -246,7 +246,7 @@ export function ArmoryPage() {
         </div>
       </section>
 
-      <aside className="armory-side">
+      <aside className={`armory-side ${a.unitId != null && db.units.has(a.unitId) ? 'has-card' : ''}`}>
         {a.unitId != null && db.units.has(a.unitId) ? (
           <ArmoryCard unitId={a.unitId} />
         ) : (
@@ -262,6 +262,7 @@ function ArmoryCard({ unitId }: { unitId: number }) {
   const lang = useAppStore((s) => s.lang)
   const openInMaker = useAppStore((s) => s.openInMaker)
   const { selection, compact, set } = useArmory()
+  const close = () => set({ unitId: null, selection: {} })
   const card = useMemo(() => resolveCard(db, unitId, selection), [db, unitId, selection])
   const slots = useMemo(() => gameModSlots(db, unitId, selection), [db, unitId, selection])
 
@@ -279,6 +280,10 @@ function ArmoryCard({ unitId }: { unitId: number }) {
         <span className="armory-card-spacer" />
         <button className="primary" onClick={() => openInMaker(unitId, selection)}>
           {t(lang, 'edit')}
+        </button>
+        {/* on a phone the card covers the list: a way back */}
+        <button className="armory-card-close" title={t(lang, 'close')} aria-label={t(lang, 'close')} onClick={close}>
+          ×
         </button>
       </div>
       <div className="armory-card-scroll">

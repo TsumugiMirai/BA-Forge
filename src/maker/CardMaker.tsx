@@ -11,8 +11,8 @@ import { ScaledCard } from '../ui/ScaledCard'
 import { UnitCard } from '../card/UnitCard'
 import { LogBoard } from '../log/LogBoard'
 import { logFileName } from '../log/logModel'
-import { exportCardPng, exportLogPng } from '../export/exportPng'
 import { parseSavedCardFile } from '../state/savedCards'
+import { confirmDialog } from '../ui/dialogs'
 import { readIconFile } from './images'
 import './maker.css'
 
@@ -38,14 +38,23 @@ function initialZoom(): CardZoom {
 
 const BACK_LABEL: Partial<Record<string, UiStringKey>> = {
   units: 'navUnits',
-  china: 'navChina',
+  specs: 'navSpecs',
   library: 'navLibrary',
 }
 
 /** The card maker (#maker): toolbar, the card (or kill log) at a chosen zoom,
- *  and the card's panels on the right. */
+ *  and the card's panels on the right (below it on a phone). */
 export function CardMaker() {
-  const { card, compact, style, editMode, lang, view, log, returnView } = useAppStore()
+  const card = useAppStore((s) => s.card)
+  const compact = useAppStore((s) => s.compact)
+  const style = useAppStore((s) => s.style)
+  const editMode = useAppStore((s) => s.editMode)
+  const lang = useAppStore((s) => s.lang)
+  const view = useAppStore((s) => s.view)
+  const log = useAppStore((s) => s.log)
+  const returnView = useAppStore((s) => s.returnView)
+  const dirty = useAppStore((s) => s.dirty)
+  const baseline = useAppStore((s) => s.baseline)
   const setCompact = useAppStore((s) => s.setCompact)
   const setStyle = useAppStore((s) => s.setStyle)
   const setEditMode = useAppStore((s) => s.setEditMode)
@@ -54,7 +63,6 @@ export function CardMaker() {
   const resetLog = useAppStore((s) => s.resetLog)
   const swapLogSides = useAppStore((s) => s.swapLogSides)
   const updateCard = useAppStore((s) => s.updateCard)
-  const selectedUnitId = useAppStore((s) => s.selectedUnitId)
 
   const [crop, setCrop] = useState<{ src: string; target: 'portrait' | 'background' } | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -72,11 +80,28 @@ export function CardMaker() {
   async function onExport() {
     setExporting(true)
     try {
+      const { exportCardPng, exportLogPng } = await import('../export/exportPng')
       if (isLog) await exportLogPng(logFileName(log.entries))
       else if (card) await exportCardPng(card.name)
     } finally {
       setExporting(false)
     }
+  }
+
+  async function onReset() {
+    if (isLog) return resetLog()
+    if (
+      dirty &&
+      !(await confirmDialog({
+        title: t(lang, 'resetTitle'),
+        body: <p>{t(lang, 'resetBody')}</p>,
+        confirm: t(lang, 'reset'),
+        cancel: t(lang, 'cancel'),
+        danger: true,
+      }))
+    )
+      return
+    resetEdits()
   }
 
   const back = returnView ? BACK_LABEL[returnView] : undefined
@@ -146,19 +171,21 @@ export function CardMaker() {
                   {t(lang, 'swapSides')}
                 </button>
               )}
-              {(isLog || selectedUnitId != null) && (
-                <button onClick={isLog ? resetLog : resetEdits}>{t(lang, 'reset')}</button>
+              {(isLog || baseline) && (
+                <button disabled={!isLog && !dirty} onClick={() => void onReset()}>
+                  {t(lang, 'reset')}
+                </button>
               )}
 
               <span className="toolbar-fill" />
-              <div className="seg" role="group" aria-label={t(lang, 'zoom')}>
+              <div className="seg toolbar-zoom" role="group" aria-label={t(lang, 'zoom')}>
                 {ZOOMS.map((z) => (
                   <button key={String(z.value)} className={zoom === z.value ? 'active' : ''} onClick={() => setZoom(z.value)}>
                     {z.label || t(lang, 'zoomFit')}
                   </button>
                 ))}
               </div>
-              <button className="primary" onClick={onExport} disabled={exporting}>
+              <button className="primary" onClick={() => void onExport()} disabled={exporting}>
                 {exporting ? t(lang, 'exporting') : t(lang, 'exportPng')}
               </button>
             </div>

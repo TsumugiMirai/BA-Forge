@@ -148,3 +148,12 @@
 .mods-weapon-other { font-size: 10px; color: #aab6c2; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mods-controls { margin-top: 4px; padding-top: 5px; border-top: 1px dashed rgba(255, 255, 255, 0.12); }
 .mods-controls-row { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; }
+
+@media (max-width: 760px) {
+  .toolbar { padding: 8px; gap: 4px; }
+  .toolbar button { padding: 5px 8px; font-size: 12px; }
+  .toolbar-sep { display: none; }
+  .toolbar-fill { display: none; }
+  .toolbar-zoom { display: none; }
+  .maker-empty { padding: 32px 0; }
+}

@@ -41,19 +41,6 @@
 }
 .spec-emblem img { width: 88%; height: 88%; object-fit: contain; }
 
-.cloud-link {
-  background: none;
-  border: none;
-  padding: 0;
-  color: #8b98a5;
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  text-decoration: underline;
-  white-space: nowrap;
-}
-.cloud-link:hover { color: #e8b23a; }
-.cloud-link:disabled { opacity: 0.5; cursor: default; }
 
 /* the list */
 .specs-list {
@@ -220,4 +207,52 @@
   left: 8px;
   color: #e8b23a;
   font-weight: 700;
+}
+
+.specs-items { display: flex; flex-direction: column; gap: 10px; }
+.specs-none { padding: 0 6px; }
+.spec-deck-fields .spec-space { flex: 0 1 180px; }
+
+/* move left / right: for touch screens, where dragging does not work */
+.spec-unit-order { display: none; }
+@media (hover: none) {
+  .spec-unit { cursor: default; }
+  .spec-unit-remove { opacity: 1; }
+  .spec-unit-order { display: flex; position: absolute; bottom: 4px; left: 4px; gap: 2px; }
+  .spec-unit-order button {
+    width: 20px;
+    height: 18px;
+    border: none;
+    border-radius: 2px;
+    background: rgba(16, 21, 26, 0.85);
+    color: #aab6c2;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+  }
+  .spec-unit-order button:disabled { opacity: 0.3; }
+}
+
+@media (max-width: 760px) {
+  .specs-page { display: flex; flex-direction: column; height: auto; min-height: 100%; }
+  .specs-list { border-right: none; border-bottom: 1px solid #2a323c; padding: 10px; overflow: visible; }
+  .space-switch.vertical { flex-direction: row; }
+  .specs-items { flex-direction: row; overflow-x: auto; gap: 6px; }
+  .specs-faction { flex-direction: row; gap: 4px; }
+  .specs-faction-name { display: none; }
+  .specs-item { flex: none; max-width: 170px; }
+  .specs-main { overflow: visible; }
+  .spec-deck { padding: 12px 10px 32px; }
+  .spec-deck-head { flex-wrap: wrap; }
+  .spec-deck-actions { max-width: none; width: 100%; justify-content: flex-start; }
+  .spec-deck-title h2 { font-size: 18px; }
+  .spec-cat { grid-template-columns: minmax(0, 1fr); }
+  .spec-cat-side { flex-direction: row; align-items: baseline; justify-content: space-between; padding: 8px 10px 0; }
+  .spec-cat-title { font-size: 15px; }
+  .spec-cat-cap { font-size: 15px; width: 80px; text-align: right; }
+  .spec-cat-units { min-height: 0; }
+  .spec-unit, .spec-unit-add { width: calc(50% - 2px); max-width: 150px; }
+  .spec-unit-add { min-height: 84px; }
+  .add-units-dialog { width: 100vw; height: 100dvh; border-radius: 0; }
+  .add-units-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 }

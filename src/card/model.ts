@@ -381,6 +381,19 @@ export function moveIndexed<T>(card: CardModel, list: T[], prefix: string, from:
   card.textColors = next
 }
 
+/** Choose option `option` of custom slot `slot` (see switchModOption) and
+ *  move the card's cost by the difference of the two options' prices. */
+export function chooseModOption(card: CardModel, slot: number, option: number) {
+  const s = card.mods?.[slot]
+  const next = s?.options[option]
+  if (!s || !next) return
+  const before = s.options[s.current]?.cost ?? 0
+  switchModOption(card, slot, option)
+  const delta = next.cost - before
+  const m = NUMBER.exec(card.cost)
+  if (delta && m) card.cost = card.cost.replace(m[0], String(Math.round((Number(m[0]) + delta) * 100) / 100))
+}
+
 /**
  * Choose option `to` of the card's custom slot `slot`, swapping the weapons
  * the slot carries: the weapons tagged with the slot (the old option's) are

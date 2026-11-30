@@ -2,14 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { View } from '../state/store'
 import { useAppStore } from '../state/store'
 import { cloudEnabled } from '../cloud/config'
+import { isAdmin } from '../auth/auth'
 import type { UiStringKey } from './i18n'
 import { t } from './i18n'
 
-const PAGES: { page: 'units' | 'card' | 'library' | 'china'; label: UiStringKey; needsLogin: boolean }[] = [
+const PAGES: { page: 'units' | 'card' | 'library' | 'specs'; label: UiStringKey; needsLogin: boolean }[] = [
   { page: 'units', label: 'navUnits', needsLogin: false },
   { page: 'card', label: 'navCards', needsLogin: false },
   { page: 'library', label: 'navLibrary', needsLogin: true },
-  { page: 'china', label: 'navChina', needsLogin: true },
+  { page: 'specs', label: 'navSpecs', needsLogin: true },
 ]
 
 function LockIcon() {
@@ -24,7 +25,8 @@ function LockIcon() {
 }
 
 /** Top bar: the four pages (arsenal, card maker, library, specializations),
- *  language, and the account (log in / sign up, or the account menu). */
+ *  language, and the account (log in / sign up, or the account menu with
+ *  settings and, for admins, account management). */
 export function AppHeader() {
   const lang = useAppStore((s) => s.lang)
   const view = useAppStore((s) => s.view)
@@ -112,8 +114,18 @@ export function AppHeader() {
                     }}
                   >
                     {t(lang, 'accountSettings')}
-                    {account?.role === 'admin' && <span className="role-badge admin">{t(lang, 'roleAdmin')}</span>}
                   </button>
+                  {isAdmin(account) && (
+                    <button
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false)
+                        setView('admin')
+                      }}
+                    >
+                      {t(lang, 'adminPage')}
+                    </button>
+                  )}
                   <button
                     role="menuitem"
                     onClick={() => {

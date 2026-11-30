@@ -4,18 +4,12 @@ import { loadGameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
 import { fillMissileFlags, resolveCard } from '../data/resolve'
 import type { CardModel, CardStyle } from '../card/model'
-import { emptyCard, normalizeCard, switchModOption } from '../card/model'
+import { chooseModOption, emptyCard, normalizeCard } from '../card/model'
 import { gameModSlots, makeGameSlotsCustom } from '../data/gameMods'
 import type { LogModel } from '../log/logModel'
 import { emptyLog, emptyLogEntry, logUnitFromCard } from '../log/logModel'
 import type { SavedCard } from './savedCards'
-import {
-  loadSavedCards,
-  newSavedCardId,
-  parseSavedCardFile,
-  persistSavedCards,
-  serializeSavedCard,
-} from './savedCards'
+import { loadSavedCards, parseSavedCardFile, persistSavedCards, serializeSavedCard } from './savedCards'
 import type { CloudCardMeta } from '../cloud/cloudCards'
 import {
   CloudConflictError,
@@ -23,6 +17,7 @@ import {
   deleteCloudCard,
   getCloudCard,
   listCloudCards,
+  moveCloudCard,
   updateCloudCard,
 } from '../cloud/cloudCards'
 import { compressCardImages } from '../cloud/compressImages'
@@ -38,10 +33,12 @@ import {
   register as serverRegister,
   rememberAccount,
 } from '../auth/auth'
-import type { PasswordChangeResult } from '../cloud/account'
-import { changePassword as serverChangePassword, fetchMe, saveDisplayName } from '../cloud/account'
+import type { PasswordChangeResult, Team } from '../cloud/account'
+import { changePassword as serverChangePassword, fetchMe, myTeams, saveDisplayName } from '../cloud/account'
 import type { SpecInput, SpecRow } from '../cloud/specs'
 import { listSpecs, setCardSpecs as serverSetCardSpecs } from '../cloud/specs'
+import type { Space } from '../cloud/spaces'
+import { memberTeams, rememberedSpace, rememberSpace, spaceTeam, validSpace } from '../cloud/spaces'
 import type { UiStringKey } from '../ui/i18n'
 
 /** result line shown next to the online actions */
@@ -53,21 +50,28 @@ export interface CloudNotice {
 }
 
 export type Lang = 'eng' | 'chi'
-/** which page is showing: the card maker (unit card, or its kill-log
- *  editor), the card library (#library) or the China specialization setup
- *  (#china) */
-export type View = 'units' | 'card' | 'log' | 'library' | 'china'
+/** which page is showing: the arsenal, the card maker (unit card, or its
+ *  kill-log editor), the card library (#library), the custom
+ *  specializations (#specs) or the account management page (#admin) */
+export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'admin'
 /** the card maker's two workspaces */
 export type WorkView = 'card' | 'log'
 
 /** the page an address opens: …/BA-Forge/ is the arsenal, #maker the card
- *  maker (card or kill log), #library, #specs (formerly #china) */
+ *  maker (card or kill log), #library, #specs (formerly #china), #admin */
 export function viewFromHash(hash: string): View | null {
-  if (hash === '#specs' || hash === '#china') return 'china'
+  if (hash === '#specs' || hash === '#china') return 'specs'
   if (hash === '#library') return 'library'
   if (hash === '#maker') return 'card'
+  if (hash === '#admin') return 'admin'
   if (hash === '' || hash === '#' || hash === '#units') return 'units'
   return null
+}
+
+/** unsaved edits of a specialization and the version they started from */
+export interface SpecDraft {
+  value: SpecInput
+  version: number
 }
 
 interface AppState {
@@ -93,18 +97,18 @@ interface AppState {
   log: LogModel
   /** the card as displayed; starts as the resolved model, then absorbs edits */
   card: CardModel | null
+  /** the card as it was opened or last saved: what Reset goes back to */
+  baseline: CardModel | null
   /** the displayed card has manual edits that a re-resolve would discard */
   dirty: boolean
   /** colorKey of the last-focused editable text; the ColorPanel recolors it */
   colorTarget: string | null
   /** card-switch action awaiting "discard edits?" confirmation */
   pendingAction: (() => void) | null
-  /** custom card database (persisted to localStorage as JSON) */
+  /** cards older versions of the site saved in this browser */
   savedCards: SavedCard[]
-  /** the last saveCard() could not be persisted (storage full/unavailable) */
-  saveError: boolean
 
-  /** shared online library entries (metadata only), newest first */
+  /** online library entries the account can see (metadata only), newest first */
   cloudCards: CloudCardMeta[]
   /** the library list is being fetched */
   cloudListing: boolean
@@ -118,20 +122,28 @@ interface AppState {
   /** the logged-in account (null when logged out, and briefly for a login
    *  remembered from before accounts had names) */
   account: Account | null
-  /** logged in (src/auth); the library and China pages need it */
+  /** logged in (src/auth); the library and specializations pages need it */
   authed: boolean
-  /** the server turned the remembered login down (it expired, or the
-   *  password was changed); the login form says so */
+  /** the server turned the remembered login down (it expired, the password
+   *  was changed elsewhere, the account was deleted); the login form says so */
   loginExpired: boolean
-  /** the password used to log in is shorter than new ones may be (the old
-   *  shared account); the account dialog suggests changing it */
+  /** the password used to log in is shorter than new ones may be; the
+   *  account dialog suggests changing it */
   weakPassword: boolean
   /** the login/register dialog, opened from the header */
   authDialog: 'login' | 'register' | null
-  /** the account dialog (name, password, admin page) */
+  /** the account dialog (name, password, teams) */
   accountDialog: boolean
 
-  /** the six China specializations (null until loaded) */
+  /** the teams the account is in (the super administrator: all teams) */
+  teams: Team[]
+  /** where the library and the specializations page look */
+  space: Space
+  /** the team a card not yet in the library will be uploaded to (null = the
+   *  account's own space) */
+  saveSpace: number | null
+
+  /** the specializations the account can see (null until loaded) */
   specs: SpecRow[] | null
   specsLoading: boolean
   specsNotice: CloudNotice | null
@@ -140,14 +152,14 @@ interface AppState {
   pendingSpecIds: number[]
   /** a card's specializations are being saved */
   specBusy: boolean
-  /** China page: which specializations are open, and their unsaved edits
-   *  with the version each started from — kept here so they survive a trip
-   *  to the card maker */
-  chinaOpen: Record<number, boolean>
-  chinaDrafts: Record<number, ChinaDraft>
+  /** unsaved edits of specializations, with the version each started from —
+   *  kept here so they survive a trip to another page */
+  specDrafts: Record<number, SpecDraft>
   /** the page the card maker's back button returns to (set when a card was
-   *  opened there from the China page) */
+   *  opened there from another page) */
   returnView: View | null
+  /** the specialization the specializations page shows */
+  specSelected: number | null
 
   load(): Promise<void>
   setLang(lang: Lang): Promise<void>
@@ -159,7 +171,9 @@ interface AppState {
   setView(view: View): void
   /** open a game unit (with these modification choices) in the card maker,
    *  after the unsaved-edits check */
-  openInMaker(unitId: number, selection: VariantSelection): void
+  openInMaker(unitId: number, selection: VariantSelection, returnTo?: View): void
+  /** open an online card in the card maker, after the unsaved-edits check */
+  openCloudInMaker(id: string, returnTo?: View): void
   /** start an empty custom card in the card maker */
   newBlankCard(): void
   /** open a card from an exported .json file in the card maker (not linked
@@ -179,19 +193,17 @@ interface AppState {
   /** set/clear a text-color override on whichever model the view shows */
   setColor(key: string, hex: string): void
   clearColor(key: string): void
+  /** back to the card as it was opened or last saved */
   resetEdits(): void
-  /** snapshot the displayed card into the saved list (overwrites same name) */
-  saveCard(): void
   /** save the displayed card to the online library (its own entry, or a new
    *  one); true on success, false without a login */
   saveCurrent(): Promise<boolean>
-  /** add an entry parsed from an exported .json file (overwrites same name) */
-  importSavedCard(entry: SavedCard): void
   loadSavedCard(id: string): void
   deleteSavedCard(id: string): void
-  /** upload a card saved in this browser to the online library as a new card */
+  /** upload a card saved in this browser to the account's own space */
   uploadSavedCard(id: string): Promise<void>
-  /** upload a card from an exported .json file as a new online card */
+  /** upload a card from an exported .json file as a new online card, into
+   *  the space the library shows */
   uploadCardFile(entry: SavedCard): Promise<void>
   /** download an online card as a .json file */
   exportCloudCard(id: string): Promise<void>
@@ -202,7 +214,7 @@ interface AppState {
 
   /** log in on the server; 'ok' also remembers the login in this browser */
   login(account: string, password: string): Promise<LoginResult>
-  /** create an account with an invite code and log in with it */
+  /** create an account and log in with it */
   register(input: RegisterInput): Promise<RegisterResult>
   logout(): void
   /** ask the server who is logged in (name and role) */
@@ -211,6 +223,11 @@ interface AppState {
   changePassword(oldPassword: string, newPassword: string): Promise<PasswordChangeResult>
   openAuth(mode: 'login' | 'register' | null): void
   openAccount(open: boolean): void
+
+  /** fetch the account's teams (and check the chosen space still exists) */
+  refreshTeams(): Promise<void>
+  setSpace(space: Space): void
+  setSaveSpace(team: number | null): void
 
   /** fetch the online library list */
   refreshCloud(): Promise<void>
@@ -221,29 +238,22 @@ interface AppState {
    *  when it has none or `asNew` is set; true on success */
   saveCloudCard(asNew?: boolean): Promise<boolean>
   removeCloudCard(id: string): Promise<void>
+  /** move an online card to a team, or (null) to its maker's own space */
+  moveCard(id: string, team: number | null): Promise<boolean>
 
-  /** fetch the specializations (creating missing preset rows) */
+  /** fetch the specializations */
   refreshSpecs(): Promise<void>
   /** take a specialization row the specializations page just saved (or
    *  added) */
   replaceSpec(row: SpecRow): void
   /** forget a deleted specialization */
   dropSpec(id: number): void
-  /** the specialization the specializations page shows */
-  specSelected: number | null
   selectSpec(id: number | null): void
   /** put an online card into exactly these specializations; true on success */
   setCardSpecs(cardId: string, specIds: number[]): Promise<boolean>
   togglePendingSpec(specId: number): void
-  setChinaOpen(update: (open: Record<number, boolean>) => Record<number, boolean>): void
-  setChinaDrafts(update: (drafts: Record<number, ChinaDraft>) => Record<number, ChinaDraft>): void
+  setSpecDrafts(update: (drafts: Record<number, SpecDraft>) => Record<number, SpecDraft>): void
   setReturnView(view: View | null): void
-}
-
-/** unsaved edits of a specialization and the version they started from */
-export interface ChinaDraft {
-  value: SpecInput
-  version: number
 }
 
 function resolve(db: GameDb, unitId: number, selection: VariantSelection): CardModel {
@@ -258,7 +268,7 @@ function isGameCard(db: GameDb, card: CardModel, unitId: number, selection: Vari
 }
 
 /** a stored card ready for the editor: a copy brought up to the current model */
-function upgradeCard(db: GameDb | null, stored: CardModel): CardModel {
+export function upgradeCard(db: GameDb | null, stored: CardModel): CardModel {
   const card = normalizeCard(structuredClone(stored))
   return db ? fillMissileFlags(db, card) : card
 }
@@ -296,6 +306,7 @@ function errorText(e: unknown): string {
  *  down, since the login form replaces the online features then */
 function cloudFailure(e: unknown): CloudNotice | null {
   if (e instanceof CloudAuthError) return null
+  if (e instanceof CloudConflictError) return { kind: 'error', key: 'cloudConflict' }
   if (e instanceof CloudHttpError && e.reason === 'not_owner') return { kind: 'error', key: 'cloudNotOwner' }
   return { kind: 'error', key: 'cloudFailed', detail: errorText(e) }
 }
@@ -303,6 +314,45 @@ function cloudFailure(e: unknown): CloudNotice | null {
 /** the displayed card in the exported-file format, images compressed */
 async function cardPayload(entry: SavedCard): Promise<unknown> {
   return compressCardImages(JSON.parse(serializeSavedCard(entry)) as unknown)
+}
+
+/** the list fields of a full row */
+function metaOf(row: CloudCardMeta): CloudCardMeta {
+  return {
+    id: row.id,
+    name: row.name,
+    author: row.author,
+    editor: row.editor ?? '',
+    created_by: row.created_by ?? null,
+    updated_by: row.updated_by ?? null,
+    unit_id: row.unit_id,
+    team_id: row.team_id ?? null,
+    version: row.version,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    cost: row.cost,
+    icon: row.icon,
+    category: row.category,
+  }
+}
+
+/** the list entry of a card just saved or loaded */
+function cardMeta(row: CloudCardMeta, card: CardModel): CloudCardMeta {
+  return { ...metaOf(row), cost: card.cost, icon: card.icon ?? null, category: card.category ?? null }
+}
+
+/** state for a card opened fresh (not an online entry yet) */
+function freshCard(card: CardModel, saveSpace: number | null) {
+  return {
+    card,
+    baseline: structuredClone(card),
+    dirty: false,
+    colorTarget: null,
+    cloudLinked: null,
+    pendingSpecIds: [],
+    cloudNotice: null,
+    saveSpace,
+  }
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -315,16 +365,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   style: 'new', // the current in-game card style; Legacy is opt-in
 
   editMode: false,
-  // …/#library and …/#china open straight on those pages
+  // …/#library and …/#specs open straight on those pages
   view: (typeof location !== 'undefined' && viewFromHash(location.hash)) || 'units',
   workView: 'card',
   log: emptyLog(),
   card: null,
+  baseline: null,
   dirty: false,
   colorTarget: null,
   pendingAction: null,
   savedCards: loadSavedCards(),
-  saveError: false,
   cloudCards: [],
   cloudListing: false,
   cloudBusy: false,
@@ -336,13 +386,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   weakPassword: false,
   authDialog: null,
   accountDialog: false,
+  teams: [],
+  space: 'mine',
+  saveSpace: null,
   specs: null,
   specsLoading: false,
   specsNotice: null,
   pendingSpecIds: [],
   specBusy: false,
-  chinaOpen: {},
-  chinaDrafts: {},
+  specDrafts: {},
   specSelected: null,
   returnView: null,
 
@@ -362,12 +414,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       rememberLang(lang)
       // The card text follows the language too: re-resolve the displayed
       // card, unless it carries manual edits, which are kept as they are.
-      const { selectedUnitId, selection, dirty, card } = get()
-      const relocalize = card && !dirty && selectedUnitId != null && db.units.has(selectedUnitId)
+      const { selectedUnitId, selection, dirty, card, cloudLinked } = get()
+      const relocalize = card && !dirty && !cloudLinked && selectedUnitId != null && db.units.has(selectedUnitId)
+      const next = relocalize ? resolve(db, selectedUnitId, selection) : null
       set({
         lang,
         db,
-        ...(relocalize ? { card: resolve(db, selectedUnitId, selection), colorTarget: null } : {}),
+        ...(next ? { card: next, baseline: structuredClone(next), colorTarget: null } : {}),
       })
     } catch (e) {
       set({ loadError: e instanceof Error ? e.message : String(e) })
@@ -376,20 +429,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   selectUnit(unitId) {
     const { db } = get()
-    // a fresh card from the arsenal is not an online entry
-    const fresh = {
-      dirty: false,
-      colorTarget: null,
-      cloudLinked: null,
-      pendingSpecIds: [],
-      cloudNotice: null,
-      returnView: null,
-    }
+    const saveSpace = spaceTeam(get().space)
     if (!db || unitId == null) {
-      set({ selectedUnitId: unitId, selection: {}, card: null, ...fresh })
+      set({ selectedUnitId: unitId, selection: {}, ...freshCard(emptyCard(), saveSpace), card: null, baseline: null, returnView: null })
       return
     }
-    set({ selectedUnitId: unitId, selection: {}, card: resolve(db, unitId, {}), ...fresh })
+    set({ selectedUnitId: unitId, selection: {}, ...freshCard(resolve(db, unitId, {}), saveSpace), returnView: null })
   },
 
   selectOption(modificationId, optionId) {
@@ -414,14 +459,12 @@ export const useAppStore = create<AppState>((set, get) => ({
     // still the game's card: the variant rebuilds it (asking first when it
     // has unsaved edits, e.g. only its colors changed)
     const next = { ...selection, [modificationId]: optionId }
-    get().guardEdits(() =>
-      set({
-        selection: next,
-        card: resolve(db, selectedUnitId, next),
-        dirty: false,
-        colorTarget: null,
-      }),
-    )
+    get().guardEdits(() => {
+      const rebuilt = resolve(db, selectedUnitId, next)
+      set({ selection: next, card: rebuilt, dirty: false, colorTarget: null })
+      // a game card not yet online starts over from the new variant
+      if (!get().cloudLinked) set({ baseline: structuredClone(rebuilt) })
+    })
   },
 
   setCompact(compact) {
@@ -456,55 +499,50 @@ export const useAppStore = create<AppState>((set, get) => ({
     })
   },
 
-  openInMaker(unitId, selection) {
+  openInMaker(unitId, selection, returnTo = 'units') {
     get().guardEdits(() => {
       const { db } = get()
       if (!db || !db.units.has(unitId)) return
       set({
         selectedUnitId: unitId,
         selection,
-        card: resolve(db, unitId, selection),
-        dirty: false,
-        colorTarget: null,
-        cloudLinked: null,
-        pendingSpecIds: [],
-        cloudNotice: null,
-        returnView: 'units',
+        ...freshCard(resolve(db, unitId, selection), spaceTeam(get().space)),
       })
       get().setView('card')
+      set({ returnView: returnTo })
+    })
+  },
+
+  openCloudInMaker(id, returnTo) {
+    get().guardEdits(() => {
+      void get()
+        .loadCloudCard(id)
+        .then((ok) => {
+          if (!ok) return
+          get().setView('card')
+          set({ returnView: returnTo ?? null })
+        })
     })
   },
 
   newBlankCard() {
     get().guardEdits(() => {
-      set({
-        selectedUnitId: null,
-        selection: {},
-        card: emptyCard(),
-        dirty: false,
-        colorTarget: null,
-        cloudLinked: null,
-        pendingSpecIds: [],
-        cloudNotice: null,
-        editMode: true,
-      })
+      set({ selectedUnitId: null, selection: {}, ...freshCard(emptyCard(), spaceTeam(get().space)), editMode: true })
       get().setView('card')
     })
   },
 
   openCardFile(entry) {
     get().guardEdits(() => {
+      const card = upgradeCard(get().db, entry.card)
       set({
         selectedUnitId: entry.card.unitId,
         selection: entry.selection ?? {},
         compact: entry.compact,
         style: entry.style ?? get().style,
-        card: upgradeCard(get().db, entry.card),
+        ...freshCard(card, spaceTeam(get().space)),
+        // not in the library yet
         dirty: true,
-        colorTarget: null,
-        cloudLinked: null,
-        pendingSpecIds: [],
-        cloudNotice: null,
       })
       get().setView('card')
     })
@@ -514,16 +552,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     // outside edit mode picking an option is only a look at that variant:
     // closing the card afterwards asks nothing (edits start with "Edit")
     const { dirty, editMode } = get()
-    get().updateCard((c) => {
-      const s = c.mods?.[slot]
-      const next = s?.options[option]
-      if (!s || !next) return
-      const before = s.options[s.current]?.cost ?? 0
-      switchModOption(c, slot, option)
-      const delta = next.cost - before
-      const m = /-?\d+(?:\.\d+)?/.exec(c.cost)
-      if (delta && m) c.cost = c.cost.replace(m[0], String(Math.round((Number(m[0]) + delta) * 100) / 100))
-    })
+    get().updateCard((c) => chooseModOption(c, slot, option))
     if (!editMode) set({ dirty })
   },
 
@@ -568,24 +597,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   resetEdits() {
-    const { db, selectedUnitId, selection } = get()
-    if (!db || selectedUnitId == null) return
-    set({ card: resolve(db, selectedUnitId, selection), dirty: false, colorTarget: null })
-  },
-
-  saveCard() {
-    const { card, compact, style, selection } = get()
-    if (!card) return
-    get().importSavedCard({
-      id: newSavedCardId(),
-      name: card.name.trim() || 'Untitled',
-      savedAt: Date.now(),
-      compact,
-      style,
-      selection,
-      card: structuredClone(card),
-    })
-    if (!get().saveError) set({ dirty: false, cloudNotice: { kind: 'ok', key: 'savedLocally' } })
+    const { baseline } = get()
+    if (!baseline) return
+    set({ card: structuredClone(baseline), dirty: false, colorTarget: null })
   },
 
   async saveCurrent() {
@@ -593,18 +607,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     // to save (the dialog offers a JSON export instead)
     if (!get().authed) return false
     return get().saveCloudCard(false)
-  },
-
-  importSavedCard(entry) {
-    const { savedCards } = get()
-    const existing = savedCards.find((s) => s.name === entry.name)
-    const merged = existing ? { ...entry, id: existing.id } : entry
-    const next = existing
-      ? savedCards.map((s) => (s.id === existing.id ? merged : s))
-      : [merged, ...savedCards]
-    const ok = persistSavedCards(next)
-    // even when persistence fails the entry stays loadable for this session
-    set({ savedCards: next, saveError: !ok })
   },
 
   loadSavedCard(id) {
@@ -615,12 +617,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       selection: entry.selection ?? {},
       compact: entry.compact,
       style: entry.style ?? get().style,
-      card: upgradeCard(get().db, entry.card),
-      dirty: false,
-      colorTarget: null,
-      cloudLinked: null,
-      pendingSpecIds: [],
-      cloudNotice: null,
+      ...freshCard(upgradeCard(get().db, entry.card), null),
     })
   },
 
@@ -635,9 +632,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (!entry) return
     set({ cloudBusy: true, cloudNotice: null })
     try {
-      await createCloudCard({ name: entry.name, unit_id: entry.card.unitId, data: await cardPayload(entry) })
-      set({ cloudNotice: { kind: 'ok', key: 'cloudCreated' } })
-      void get().refreshCloud()
+      const row = await createCloudCard(
+        { name: entry.name, unit_id: entry.card.unitId, data: await cardPayload(entry) },
+        null,
+      )
+      // remembered, so "upload all" skips it and the list marks it
+      const next = get().savedCards.map((s) => (s.id === id ? { ...s, uploadedId: row.id } : s))
+      persistSavedCards(next)
+      set((s) => ({
+        savedCards: next,
+        cloudNotice: { kind: 'ok', key: 'cloudCreated' },
+        cloudCards: [cardMeta(row, entry.card), ...s.cloudCards],
+      }))
     } catch (e) {
       set({ cloudNotice: cloudFailure(e) })
     } finally {
@@ -648,10 +654,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   async uploadCardFile(entry) {
     set({ cloudBusy: true, cloudNotice: null })
     try {
-      const row = await createCloudCard({ name: entry.name, unit_id: entry.card.unitId, data: await cardPayload(entry) })
+      const row = await createCloudCard(
+        { name: entry.name, unit_id: entry.card.unitId, data: await cardPayload(entry) },
+        spaceTeam(get().space),
+      )
       set((s) => ({
         cloudNotice: { kind: 'ok', key: 'cloudCreated' },
-        cloudCards: [{ ...metaOf(row), cost: entry.card.cost, icon: entry.card.icon ?? null, category: entry.card.category ?? null }, ...s.cloudCards],
+        cloudCards: [cardMeta(row, entry.card), ...s.cloudCards],
       }))
     } catch (e) {
       set({ cloudNotice: cloudFailure(e) })
@@ -700,6 +709,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         weakPassword: password.length < 6,
         authDialog: null,
       })
+      void get().refreshTeams()
       void get().refreshCloud()
       void get().refreshSpecs()
     }
@@ -710,6 +720,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const result = await serverRegister(input)
     if (result === 'ok') {
       set({ account: currentAccount(), authed: true, loginExpired: false, weakPassword: false, authDialog: null })
+      void get().refreshTeams()
       void get().refreshCloud()
       void get().refreshSpecs()
     }
@@ -727,10 +738,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       cloudCards: [],
       cloudLinked: null,
       cloudNotice: null,
+      teams: [],
+      space: 'mine',
+      saveSpace: null,
       specs: null,
       specsNotice: null,
-      chinaDrafts: {},
-      chinaOpen: {},
+      specDrafts: {},
+      specSelected: null,
+      pendingSpecIds: [],
+      ...(get().view === 'admin' ? { view: 'units' as View } : {}),
     })
   },
 
@@ -778,6 +794,40 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ accountDialog: open })
   },
 
+  async refreshTeams() {
+    if (!get().authed) return
+    try {
+      const teams = await myTeams()
+      const { account, space } = get()
+      const name = account?.username ?? ''
+      // the space chosen before, else the first team (the old shared
+      // library for accounts from before teams), else the account's own
+      const chosen =
+        validSpace(space, account, teams) === space && space !== 'mine'
+          ? space
+          : (validSpace(rememberedSpace(name), account, teams) ?? memberTeams(teams)[0]?.id ?? 'mine')
+      const saveSpace = get().saveSpace
+      set({
+        teams,
+        space: chosen,
+        saveSpace: saveSpace != null && memberTeams(teams).some((t) => t.id === saveSpace) ? saveSpace : spaceTeam(chosen),
+      })
+    } catch {
+      // offline: keep what is known
+    }
+  },
+
+  setSpace(space) {
+    const name = get().account?.username
+    if (name) rememberSpace(name, space)
+    // a card not yet in the library goes where the pages look
+    set({ space, ...(get().cloudLinked ? {} : { saveSpace: spaceTeam(space) }) })
+  },
+
+  setSaveSpace(team) {
+    set({ saveSpace: team })
+  },
+
   async refreshCloud() {
     if (!get().authed) return
     set({ cloudListing: true })
@@ -800,19 +850,22 @@ export const useAppStore = create<AppState>((set, get) => ({
         void get().refreshCloud()
         return false
       }
+      const card = upgradeCard(get().db, entry.card)
       set({
         selectedUnitId: entry.card.unitId,
         selection: entry.selection ?? {},
         compact: entry.compact,
         style: entry.style ?? get().style,
-        card: upgradeCard(get().db, entry.card),
+        card,
+        baseline: structuredClone(card),
         dirty: false,
         colorTarget: null,
         cloudLinked: { id: row.id, version: row.version },
         pendingSpecIds: [],
+        saveSpace: row.team_id ?? null,
       })
       // keep the list entry current (someone may have saved it meanwhile)
-      const meta = { ...metaOf(row), cost: entry.card.cost, icon: entry.card.icon ?? null, category: entry.card.category ?? null }
+      const meta = cardMeta(row, entry.card)
       set((s) => ({
         cloudCards: s.cloudCards.some((c) => c.id === row.id)
           ? s.cloudCards.map((c) => (c.id === row.id ? { ...c, ...meta } : c))
@@ -828,7 +881,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async saveCloudCard(asNew = false) {
-    const { card, compact, style, selection, cloudLinked, pendingSpecIds } = get()
+    const { card, compact, style, selection, cloudLinked, pendingSpecIds, saveSpace, cloudCards } = get()
     if (!card) return false
     set({ cloudBusy: true, cloudNotice: null })
     try {
@@ -837,27 +890,25 @@ export const useAppStore = create<AppState>((set, get) => ({
       const data = await cardPayload({ id: '', name, savedAt: Date.now(), compact, style, selection, card })
       const input = { name, unit_id: card.unitId, data }
       const updating = !!cloudLinked && !asNew
-      const row =
-        cloudLinked && !asNew
-          ? await updateCloudCard(cloudLinked.id, cloudLinked.version, input)
-          : await createCloudCard(input)
+      // a copy of an online card stays in that card's space
+      const team = cloudLinked ? (cloudCards.find((c) => c.id === cloudLinked.id)?.team_id ?? null) : saveSpace
+      const row = updating
+        ? await updateCloudCard(cloudLinked.id, cloudLinked.version, input)
+        : await createCloudCard(input, team)
       set((s) => ({
         cloudLinked: { id: row.id, version: row.version },
+        baseline: structuredClone(card),
         dirty: false,
         cloudNotice: { kind: 'ok', key: updating ? 'cloudUpdated' : 'cloudCreated' },
-        cloudCards: [
-          { ...metaOf(row), cost: card.cost, icon: card.icon ?? null, category: card.category ?? null },
-          ...s.cloudCards.filter((c) => c.id !== row.id),
-        ],
+        cloudCards: [cardMeta(row, card), ...s.cloudCards.filter((c) => c.id !== row.id)],
         pendingSpecIds: [],
+        saveSpace: row.team_id ?? null,
       }))
       // a card uploaded for the first time joins the specializations picked for it
       if (!cloudLinked && pendingSpecIds.length > 0) await get().setCardSpecs(row.id, pendingSpecIds)
       return true
     } catch (e) {
-      set({
-        cloudNotice: e instanceof CloudConflictError ? { kind: 'error', key: 'cloudConflict' } : cloudFailure(e),
-      })
+      set({ cloudNotice: cloudFailure(e) })
       return false
     } finally {
       set({ cloudBusy: false })
@@ -877,6 +928,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       void get().refreshSpecs()
     } catch (e) {
       set({ cloudNotice: cloudFailure(e) })
+    } finally {
+      set({ cloudBusy: false })
+    }
+  },
+
+  async moveCard(id, team) {
+    const meta = get().cloudCards.find((c) => c.id === id)
+    if (!meta) return false
+    set({ cloudBusy: true, cloudNotice: null })
+    try {
+      const row = await moveCloudCard(id, meta.version, team)
+      set((s) => ({
+        cloudCards: s.cloudCards.map((c) => (c.id === id ? { ...c, ...metaOf({ ...c, ...row }) } : c)),
+        cloudLinked: s.cloudLinked?.id === id ? { id, version: row.version } : s.cloudLinked,
+        saveSpace: s.cloudLinked?.id === id ? (row.team_id ?? null) : s.saveSpace,
+      }))
+      return true
+    } catch (e) {
+      set({ cloudNotice: cloudFailure(e) })
+      return false
     } finally {
       set({ cloudBusy: false })
     }
@@ -910,10 +981,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   dropSpec(id) {
     set((s) => {
-      const { [id]: _, ...drafts } = s.chinaDrafts
+      const { [id]: _, ...drafts } = s.specDrafts
       return {
         specs: s.specs?.filter((r) => r.id !== id) ?? null,
-        chinaDrafts: drafts,
+        specDrafts: drafts,
         specSelected: s.specSelected === id ? null : s.specSelected,
       }
     })
@@ -937,12 +1008,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  setChinaOpen(update) {
-    set((s) => ({ chinaOpen: update(s.chinaOpen) }))
-  },
-
-  setChinaDrafts(update) {
-    set((s) => ({ chinaDrafts: update(s.chinaDrafts) }))
+  setSpecDrafts(update) {
+    set((s) => ({ specDrafts: update(s.specDrafts) }))
   },
 
   setReturnView(view) {
@@ -958,28 +1025,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 }))
 
-/** the list fields of a full row */
-function metaOf(row: CloudCardMeta): CloudCardMeta {
-  return {
-    id: row.id,
-    name: row.name,
-    author: row.author,
-    editor: row.editor ?? '',
-    created_by: row.created_by ?? null,
-    updated_by: row.updated_by ?? null,
-    unit_id: row.unit_id,
-    version: row.version,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    cost: row.cost,
-    icon: row.icon,
-    category: row.category,
-  }
-}
-
-// The server turned the remembered login down (expired, or the password was
-// changed): show the login form again. The card being edited, and which
-// online card it came from, stay, so it can still be saved after logging in.
+// The server turned the remembered login down (expired, the password was
+// changed elsewhere, the account was deleted): show the login form again.
+// The card being edited, and which online card it came from, stay, so it can
+// still be saved after logging in.
 onLoginExpired(() =>
   useAppStore.setState({
     account: null,
@@ -987,6 +1036,7 @@ onLoginExpired(() =>
     loginExpired: true,
     cloudCards: [],
     cloudNotice: null,
+    teams: [],
     specs: null,
   }),
 )

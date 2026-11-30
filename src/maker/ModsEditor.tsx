@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useAppStore } from '../state/store'
 import type { BaseGroup, CardModel, CardModSlot } from '../card/model'
 import { BASE_GROUPS, importOption, setSlotControls, untagRemovedModSlot } from '../card/model'
-import { iconUrl, thumbnailUrl, weaponIconUrl } from '../assets'
+import { assetSrc, iconUrl, thumbnailUrl, weaponIconUrl } from '../assets'
 import { getCloudCard } from '../cloud/cloudCards'
 import { parseSavedCardFile } from '../state/savedCards'
 import { DEFAULT_SLOT_ICON, makeGameSlotsCustom } from '../data/gameMods'
@@ -62,7 +62,7 @@ export function ModsEditor() {
   // the cards to take weapons from: the online library and this browser's
   const cardItems = useMemo<{ items: PickerItem[]; groups: { key: string; label: string }[] }>(() => {
     const thumb = (icon: string | null | undefined, unit: number | null) =>
-      icon || thumbnailUrl(unit != null ? (db?.units.get(unit)?.ThumbnailFileName ?? null) : null)
+      assetSrc(icon) || thumbnailUrl(unit != null ? (db?.units.get(unit)?.ThumbnailFileName ?? null) : null)
     return {
       items: [
         ...cloudCards.map((c) => ({

@@ -1,13 +1,12 @@
-// Custom card database: edited cards saved as JSON in localStorage.
-// Each entry snapshots the displayed CardModel plus the context needed to
-// restore it (variant selection, compact mode).
+// A card in the exported-file format, and the cards older versions of the
+// site saved in this browser (localStorage). Cards are kept online now; the
+// old ones stay listed until they are uploaded or deleted.
 
 import type { CardModel, CardStyle } from '../card/model'
 import type { VariantSelection } from '../data/resolve'
 
 export interface SavedCard {
   id: string
-  /** display name; saveCard() overwrites the entry with the same name */
   name: string
   savedAt: number
   compact: boolean
@@ -15,6 +14,8 @@ export interface SavedCard {
   style?: CardStyle
   selection: VariantSelection
   card: CardModel
+  /** an old browser card already uploaded: the online card it became */
+  uploadedId?: string
 }
 
 const STORAGE_KEY = 'ba-recard.savedCards'
@@ -52,7 +53,7 @@ const FILE_APP = 'ba-recard'
 const FILE_VERSION = 1
 
 export function serializeSavedCard(entry: SavedCard): string {
-  const { id: _id, ...rest } = entry
+  const { id: _id, uploadedId: _uploaded, ...rest } = entry
   return JSON.stringify({ app: FILE_APP, version: FILE_VERSION, ...rest }, null, 2)
 }
 
