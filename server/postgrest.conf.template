@@ -7,6 +7,8 @@ db-schemas = "api"
 db-anon-role = "ba_recard_anon"
 db-pool = 4
 db-max-rows = 5000
+# turns down tokens of deleted accounts and of changed passwords (schema.sql)
+db-pre-request = "private.check_request"
 
 # same value as private.settings.jwt_secret in the database
 jwt-secret = "{{JWT_SECRET}}"
