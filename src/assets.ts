@@ -1,8 +1,25 @@
 // Resolves sprite/portrait names from game data to URLs under public/assets/,
 // as laid out by scripts/extract-assets.mjs (see docs/extracted/ASSETS.md).
 // Missing files should fail gracefully in the renderer.
+//
+// The pictures are kept as PNG in the repository (other tools read them);
+// the published site also has a WebP copy of each (made at build time by
+// vite.config.ts), which is much smaller, so built pages ask for those.
 
 const BASE = import.meta.env.BASE_URL
+/** extension of the game pictures that are PNG in the repository */
+const IMG = import.meta.env.PROD ? 'webp' : 'png'
+const ASSETS = `${BASE}assets/`
+
+/** An image URL stored on a card (a game picture's address, or an uploaded
+ *  data URL): the game pictures' PNG addresses become their WebP copies on
+ *  the published site. */
+export function assetSrc(url: string | null | undefined): string | null {
+  if (!url) return null
+  if (IMG === 'webp' && url.startsWith(ASSETS) && url.endsWith('.png') && !url.startsWith(`${ASSETS}portraits/`))
+    return `${url.slice(0, -4)}.webp`
+  return url
+}
 
 function passthrough(name: string): boolean {
   return name.startsWith('data:') || name.startsWith('blob:')
@@ -22,12 +39,12 @@ function enc(name: string): string {
 export function iconUrl(name: string | null): string | null {
   if (!name) return null
   if (passthrough(name)) return name
-  return `${BASE}assets/icons/${enc(name)}.png`
+  return `${BASE}assets/icons/${enc(name)}.${IMG}`
 }
 
 /** Card chrome sprites (gradient strips, borders, badges). */
 export function chromeUrl(name: string): string {
-  return `${BASE}assets/chrome/${enc(name)}.png`
+  return `${BASE}assets/chrome/${enc(name)}.${IMG}`
 }
 
 // Weapons.HUDIcon values with no matching sprite file in the export: three
@@ -43,21 +60,21 @@ const WEAPON_ICON_FIXES: Record<string, string> = {
 export function weaponIconUrl(name: string | null): string | null {
   if (!name) return null
   if (passthrough(name)) return name
-  return `${BASE}assets/weapons/${enc(WEAPON_ICON_FIXES[name] ?? name)}.png`
+  return `${BASE}assets/weapons/${enc(WEAPON_ICON_FIXES[name] ?? name)}.${IMG}`
 }
 
 /** Ammo silhouettes; Ammunitions.HUDIcon, e.g. "AMMO_TOW_2A". */
 export function ammoIconUrl(name: string | null): string | null {
   if (!name) return null
   if (passthrough(name)) return name
-  return `${BASE}assets/ammo/${enc(name)}.png`
+  return `${BASE}assets/ammo/${enc(name)}.${IMG}`
 }
 
 /** Country flags; Countries.FlagFileName, e.g. "usa flag". */
 export function flagUrl(name: string | null): string | null {
   if (!name) return null
   if (passthrough(name)) return name
-  return `${BASE}assets/flags/${enc(name)}.png`
+  return `${BASE}assets/flags/${enc(name)}.${IMG}`
 }
 
 // These DLC3 rows store bare names instead of exported directory paths.
@@ -81,5 +98,5 @@ export function thumbnailUrl(name: string | null): string | null {
   if (!name) return null
   if (passthrough(name)) return name
   const path = name.replace(/\\/g, '/').split('/').map(enc).join('/')
-  return `${BASE}assets/thumbnails/${path}.png`
+  return `${BASE}assets/thumbnails/${path}.${IMG}`
 }

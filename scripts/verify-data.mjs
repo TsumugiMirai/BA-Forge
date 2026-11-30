@@ -12,7 +12,7 @@ async function moduleUrl(path) {
   if (cache.has(path)) return cache.get(path)
   let code = ts.transpileModule(await readFile(path, 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-  }).outputText.replaceAll('import.meta.env.BASE_URL', "'/'")
+  }).outputText.replaceAll('import.meta.env.BASE_URL', "'/'").replaceAll('import.meta.env.PROD', 'false')
   for (const match of [...code.matchAll(/from\s+(['"])(\.[^'"]+)\1/g)]) {
     const url = await moduleUrl(resolve(dirname(path), `${match[2]}.ts`))
     code = code.replace(match[0], `from '${url}'`)

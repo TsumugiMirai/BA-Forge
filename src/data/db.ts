@@ -240,22 +240,36 @@ async function fetchJson<T>(path: string, attempts = 4): Promise<T> {
   throw lastError instanceof Error ? lastError : new Error(`Failed to load ${path}`)
 }
 
-export async function loadGameDb(lang = 'eng'): Promise<GameDb> {
-  const [tableArrays, localization, engLocalization] = await Promise.all([
-    Promise.all(TABLE_NAMES.map((t) => fetchJson<unknown[]>(`data/tables/${t}.json`))),
+/** the game tables, fetched once (switching the language keeps them) */
+let tablesLoading: Promise<Tables> | null = null
+
+function loadTables(): Promise<Tables> {
+  tablesLoading ??= Promise.all(TABLE_NAMES.map((t) => fetchJson<unknown[]>(`data/tables/${t}.json`)))
+    .then((arrays) => Object.fromEntries(TABLE_NAMES.map((t, i) => [t, arrays[i]])) as unknown as Tables)
+    .catch((e: unknown) => {
+      tablesLoading = null
+      throw e
+    })
+  return tablesLoading
+}
+
+/** The game's texts in a language. Like the game's own card, keys the
+ *  language leaves empty (770 in chi.json) keep the English string; the
+ *  published site has that ready as one file (vite.config.ts), in development
+ *  it is put together here. */
+async function loadTexts(lang: string): Promise<Record<string, string>> {
+  if (lang === 'eng') return fetchJson<Record<string, string>>('data/localization/eng.json')
+  if (import.meta.env.PROD) return fetchJson<Record<string, string>>(`data/localization/${lang}-full.json`)
+  const [own, eng] = await Promise.all([
     fetchJson<Record<string, string>>(`data/localization/${lang}.json`),
-    lang === 'eng'
-      ? Promise.resolve<Record<string, string> | null>(null)
-      : fetchJson<Record<string, string>>('data/localization/eng.json'),
+    fetchJson<Record<string, string>>('data/localization/eng.json'),
   ])
-  const tables = Object.fromEntries(
-    TABLE_NAMES.map((t, i) => [t, tableArrays[i]]),
-  ) as unknown as Tables
-  // Card text follows the UI language like the game's own card; keys the
-  // language file leaves empty (770 in chi.json) keep the English string.
-  const cardLocalization = engLocalization ? { ...engLocalization } : localization
-  if (engLocalization)
-    for (const [key, value] of Object.entries(localization))
-      if (typeof value === 'string' && value.trim() !== '') cardLocalization[key] = value
-  return new GameDb(tables, localization, cardLocalization)
+  const full = { ...eng }
+  for (const [key, value] of Object.entries(own)) if (typeof value === 'string' && value.trim() !== '') full[key] = value
+  return full
+}
+
+export async function loadGameDb(lang = 'eng'): Promise<GameDb> {
+  const [tables, texts] = await Promise.all([loadTables(), loadTexts(lang)])
+  return new GameDb(tables, texts, texts)
 }
