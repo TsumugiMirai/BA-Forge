@@ -101,6 +101,11 @@ interface AppState {
   baseline: CardModel | null
   /** the displayed card has manual edits that a re-resolve would discard */
   dirty: boolean
+  /** undo / redo history stacks for the active card and kill log */
+  cardPast: CardModel[]
+  cardFuture: CardModel[]
+  logPast: LogModel[]
+  logFuture: LogModel[]
   /** colorKey of the last-focused editable text; the ColorPanel recolors it */
   colorTarget: string | null
   /** card-switch action awaiting "discard edits?" confirmation */
@@ -195,6 +200,9 @@ interface AppState {
   clearColor(key: string): void
   /** back to the card as it was opened or last saved */
   resetEdits(): void
+  /** step backward / forward in the active card or kill-log edit history */
+  undo(): void
+  redo(): void
   /** save the displayed card to the online library (its own entry, or a new
    *  one); true on success, false without a login */
   saveCurrent(): Promise<boolean>
@@ -341,12 +349,16 @@ function cardMeta(row: CloudCardMeta, card: CardModel): CloudCardMeta {
   return { ...metaOf(row), cost: card.cost, icon: card.icon ?? null, category: card.category ?? null }
 }
 
+const MAX_HISTORY = 50
+
 /** state for a card opened fresh (not an online entry yet) */
 function freshCard(card: CardModel, saveSpace: number | null) {
   return {
     card,
     baseline: structuredClone(card),
     dirty: false,
+    cardPast: [] as CardModel[],
+    cardFuture: [] as CardModel[],
     colorTarget: null,
     cloudLinked: null,
     pendingSpecIds: [],
@@ -372,6 +384,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   card: null,
   baseline: null,
   dirty: false,
+  cardPast: [],
+  cardFuture: [],
+  logPast: [],
+  logFuture: [],
   colorTarget: null,
   pendingAction: null,
   savedCards: loadSavedCards(),
@@ -420,7 +436,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         lang,
         db,
-        ...(next ? { card: next, baseline: structuredClone(next), colorTarget: null } : {}),
+        ...(next
+          ? { card: next, baseline: structuredClone(next), cardPast: [], cardFuture: [], colorTarget: null }
+          : {}),
       })
     } catch (e) {
       set({ loadError: e instanceof Error ? e.message : String(e) })
@@ -449,11 +467,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       const slots = gameModSlots(db, selectedUnitId, selection)
       const slot = slots.findIndex((s) => s.key === String(modificationId))
       const option = slots[slot]?.options.findIndex((o) => o.key === String(optionId)) ?? -1
-      const { dirty, editMode } = get()
+      const { dirty, editMode, cardPast, cardFuture } = get()
       get().updateCard((c) => makeGameSlotsCustom(db, c, selectedUnitId, selection))
       if (slot >= 0 && option >= 0) get().selectCardMod(slot, option)
       // only a look at the variant outside edit mode (see selectCardMod)
-      if (!editMode) set({ dirty })
+      if (!editMode) set({ dirty, cardPast, cardFuture })
       return
     }
     // still the game's card: the variant rebuilds it (asking first when it
@@ -461,7 +479,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const next = { ...selection, [modificationId]: optionId }
     get().guardEdits(() => {
       const rebuilt = resolve(db, selectedUnitId, next)
-      set({ selection: next, card: rebuilt, dirty: false, colorTarget: null })
+      set({ selection: next, card: rebuilt, dirty: false, cardPast: [], cardFuture: [], colorTarget: null })
       // a game card not yet online starts over from the new variant
       if (!get().cloudLinked) set({ baseline: structuredClone(rebuilt) })
     })
@@ -551,9 +569,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectCardMod(slot, option) {
     // outside edit mode picking an option is only a look at that variant:
     // closing the card afterwards asks nothing (edits start with "Edit")
-    const { dirty, editMode } = get()
+    const { dirty, editMode, cardPast, cardFuture } = get()
     get().updateCard((c) => chooseModOption(c, slot, option))
-    if (!editMode) set({ dirty })
+    if (!editMode) set({ dirty, cardPast, cardFuture })
   },
 
   setColorTarget(key) {
@@ -561,24 +579,42 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   updateCard(mutate) {
-    const { card } = get()
+    const { card, cardPast } = get()
     if (!card) return
     const copy = structuredClone(card)
     mutate(copy)
-    set({ card: copy, dirty: true })
+    if (JSON.stringify(card) === JSON.stringify(copy)) return
+    set({
+      card: copy,
+      dirty: true,
+      cardPast: [...cardPast.slice(-(MAX_HISTORY - 1)), structuredClone(card)],
+      cardFuture: [],
+    })
   },
 
   updateLog(mutate) {
-    const copy = structuredClone(get().log)
+    const { log, logPast } = get()
+    const copy = structuredClone(log)
     mutate(copy)
-    set({ log: copy })
+    if (JSON.stringify(log) === JSON.stringify(copy)) return
+    set({
+      log: copy,
+      logPast: [...logPast.slice(-(MAX_HISTORY - 1)), structuredClone(log)],
+      logFuture: [],
+    })
   },
 
   resetLog() {
-    const { db, card, log } = get()
+    const { db, card, log, logPast } = get()
     const entries = db && card ? [emptyLogEntry(logUnitFromCard(db, card))] : []
+    const next = { entries, swapped: log.swapped }
     // which side is "yours" is a standing preference, not log content — keep it
-    set({ log: { entries, swapped: log.swapped }, colorTarget: null })
+    set({
+      log: next,
+      logPast: [...logPast.slice(-(MAX_HISTORY - 1)), structuredClone(log)],
+      logFuture: [],
+      colorTarget: null,
+    })
   },
 
   swapLogSides() {
@@ -597,9 +633,71 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   resetEdits() {
-    const { baseline } = get()
+    const { card, baseline, cardPast } = get()
     if (!baseline) return
-    set({ card: structuredClone(baseline), dirty: false, colorTarget: null })
+    const nextPast =
+      card && JSON.stringify(card) !== JSON.stringify(baseline)
+        ? [...cardPast.slice(-(MAX_HISTORY - 1)), structuredClone(card)]
+        : cardPast
+    set({
+      card: structuredClone(baseline),
+      dirty: false,
+      cardPast: nextPast,
+      cardFuture: [],
+      colorTarget: null,
+    })
+  },
+
+  undo() {
+    if (get().view === 'log') {
+      const { log, logPast, logFuture } = get()
+      if (logPast.length === 0) return
+      const prev = logPast[logPast.length - 1]!
+      set({
+        log: structuredClone(prev),
+        logPast: logPast.slice(0, -1),
+        logFuture: [...logFuture.slice(-(MAX_HISTORY - 1)), structuredClone(log)],
+        colorTarget: null,
+      })
+      return
+    }
+    const { card, baseline, cardPast, cardFuture } = get()
+    if (!card || cardPast.length === 0) return
+    const prev = cardPast[cardPast.length - 1]!
+    const dirty = !baseline || JSON.stringify(prev) !== JSON.stringify(baseline)
+    set({
+      card: structuredClone(prev),
+      dirty,
+      cardPast: cardPast.slice(0, -1),
+      cardFuture: [...cardFuture.slice(-(MAX_HISTORY - 1)), structuredClone(card)],
+      colorTarget: null,
+    })
+  },
+
+  redo() {
+    if (get().view === 'log') {
+      const { log, logPast, logFuture } = get()
+      if (logFuture.length === 0) return
+      const next = logFuture[logFuture.length - 1]!
+      set({
+        log: structuredClone(next),
+        logPast: [...logPast.slice(-(MAX_HISTORY - 1)), structuredClone(log)],
+        logFuture: logFuture.slice(0, -1),
+        colorTarget: null,
+      })
+      return
+    }
+    const { card, baseline, cardPast, cardFuture } = get()
+    if (!card || cardFuture.length === 0) return
+    const next = cardFuture[cardFuture.length - 1]!
+    const dirty = !baseline || JSON.stringify(next) !== JSON.stringify(baseline)
+    set({
+      card: structuredClone(next),
+      dirty,
+      cardPast: [...cardPast.slice(-(MAX_HISTORY - 1)), structuredClone(card)],
+      cardFuture: cardFuture.slice(0, -1),
+      colorTarget: null,
+    })
   },
 
   async saveCurrent() {
@@ -859,6 +957,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         card,
         baseline: structuredClone(card),
         dirty: false,
+        cardPast: [],
+        cardFuture: [],
         colorTarget: null,
         cloudLinked: { id: row.id, version: row.version },
         pendingSpecIds: [],

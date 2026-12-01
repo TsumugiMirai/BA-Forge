@@ -13,6 +13,7 @@ import { LogBoard } from '../log/LogBoard'
 import { logFileName } from '../log/logModel'
 import { parseSavedCardFile } from '../state/savedCards'
 import { confirmDialog } from '../ui/dialogs'
+import { showToast } from '../ui/ToastHost'
 import { readIconFile } from './images'
 import './maker.css'
 
@@ -55,17 +56,21 @@ export function CardMaker() {
   const returnView = useAppStore((s) => s.returnView)
   const dirty = useAppStore((s) => s.dirty)
   const baseline = useAppStore((s) => s.baseline)
+  const canUndo = useAppStore((s) => (s.view === 'log' ? s.logPast.length > 0 : s.cardPast.length > 0))
+  const canRedo = useAppStore((s) => (s.view === 'log' ? s.logFuture.length > 0 : s.cardFuture.length > 0))
   const setCompact = useAppStore((s) => s.setCompact)
   const setStyle = useAppStore((s) => s.setStyle)
   const setEditMode = useAppStore((s) => s.setEditMode)
   const setView = useAppStore((s) => s.setView)
   const resetEdits = useAppStore((s) => s.resetEdits)
   const resetLog = useAppStore((s) => s.resetLog)
+  const undo = useAppStore((s) => s.undo)
+  const redo = useAppStore((s) => s.redo)
   const swapLogSides = useAppStore((s) => s.swapLogSides)
   const updateCard = useAppStore((s) => s.updateCard)
 
   const [crop, setCrop] = useState<{ src: string; target: 'portrait' | 'background' } | null>(null)
-  const [exporting, setExporting] = useState(false)
+  const [sharing, setSharing] = useState<'export' | 'copy' | null>(null)
   const [zoom, setZoomState] = useState<CardZoom>(initialZoom)
   const setZoom = (z: CardZoom) => {
     setZoomState(z)
@@ -77,14 +82,74 @@ export function CardMaker() {
   }
   const isLog = view === 'log'
 
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) return false
+      return (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      )
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      if (document.querySelector('.crop-overlay')) return
+      const key = e.key.toLowerCase()
+      if (key === 's') {
+        e.preventDefault()
+        const active = document.activeElement
+        if (active instanceof HTMLElement && active.isContentEditable) active.blur()
+        setTimeout(() => {
+          const st = useAppStore.getState()
+          if (st.view !== 'card' || !st.card) return
+          if (!st.authed) {
+            showToast(t(st.lang, 'saveShortcutLogin'), 'info')
+            return
+          }
+          if (!st.cloudBusy) void st.saveCloudCard(false)
+        }, 0)
+        return
+      }
+      if (isTyping(e.target)) return
+      if (key === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) useAppStore.getState().redo()
+        else useAppStore.getState().undo()
+      } else if (key === 'y' && !e.shiftKey) {
+        e.preventDefault()
+        useAppStore.getState().redo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   async function onExport() {
-    setExporting(true)
+    setSharing('export')
     try {
       const { exportCardPng, exportLogPng } = await import('../export/exportPng')
       if (isLog) await exportLogPng(logFileName(log.entries))
       else if (card) await exportCardPng(card.name)
+      showToast(t(lang, 'exportedToast'), 'ok')
+    } catch (e) {
+      showToast(`${t(lang, 'exportFailed')}: ${e instanceof Error ? e.message : String(e)}`, 'error')
     } finally {
-      setExporting(false)
+      setSharing(null)
+    }
+  }
+
+  async function onCopy() {
+    setSharing('copy')
+    try {
+      const { copyCardPng, copyLogPng } = await import('../export/exportPng')
+      if (isLog) await copyLogPng()
+      else if (card) await copyCardPng()
+      showToast(t(lang, 'copiedToast'), 'ok')
+    } catch (e) {
+      showToast(`${t(lang, 'copyFailed')}: ${e instanceof Error ? e.message : String(e)}`, 'error')
+    } finally {
+      setSharing(null)
     }
   }
 
@@ -171,6 +236,14 @@ export function CardMaker() {
                   {t(lang, 'swapSides')}
                 </button>
               )}
+              <div className="seg">
+                <button disabled={!canUndo} title={t(lang, 'undo')} aria-label={t(lang, 'undo')} onClick={undo}>
+                  ↶
+                </button>
+                <button disabled={!canRedo} title={t(lang, 'redo')} aria-label={t(lang, 'redo')} onClick={redo}>
+                  ↷
+                </button>
+              </div>
               {(isLog || baseline) && (
                 <button disabled={!isLog && !dirty} onClick={() => void onReset()}>
                   {t(lang, 'reset')}
@@ -185,9 +258,7 @@ export function CardMaker() {
                   </button>
                 ))}
               </div>
-              <button className="primary" onClick={() => void onExport()} disabled={exporting}>
-                {exporting ? t(lang, 'exporting') : t(lang, 'exportPng')}
-              </button>
+              <ShareMenu busy={sharing} onExport={() => void onExport()} onCopy={() => void onCopy()} />
             </div>
             <ScaledCard className="card-stage" zoom={zoom} max={1.5}>
               {isLog ? <LogBoard /> : card && <UnitCard card={card} />}
@@ -278,8 +349,15 @@ function ImageMenu(props: {
     const close = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) setOpen(false)
     }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   const pick = (which: 'portrait' | 'background' | 'icon') => {
@@ -343,6 +421,72 @@ function ImageMenu(props: {
           else props.onCrop(URL.createObjectURL(f), target.current)
         }}
       />
+    </div>
+  )
+}
+
+/** Right-aligned Share dropdown: export PNG file or copy PNG to clipboard. */
+function ShareMenu(props: { busy: 'export' | 'copy' | null; onExport(): void; onCopy(): void }) {
+  const lang = useAppStore((s) => s.lang)
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const label =
+    props.busy === 'export'
+      ? t(lang, 'exporting')
+      : props.busy === 'copy'
+        ? t(lang, 'copying')
+        : `${t(lang, 'share')} ▾`
+
+  return (
+    <div className="menu" ref={ref}>
+      <button
+        className="primary"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={props.busy != null}
+        onClick={() => setOpen(!open)}
+      >
+        {label}
+      </button>
+      {open && (
+        <div className="menu-list right" role="menu">
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              props.onExport()
+            }}
+          >
+            {t(lang, 'exportImage')}
+          </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              props.onCopy()
+            }}
+          >
+            {t(lang, 'copyImage')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

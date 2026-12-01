@@ -610,6 +610,8 @@ body {
   height: calc(100vh - 48px);
 }
 .card-viewer-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.card-viewer-nav { display: inline-flex; align-items: center; gap: 6px; }
+.card-viewer-pos { font-size: 12px; color: #8b98a5; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .card-viewer-group { display: flex; gap: 4px; }
 .card-viewer-spacer { flex: 1; min-width: 8px; }
 .card-viewer-bar button,
@@ -760,6 +762,76 @@ body {
 /* card maker: where the card lives */
 .card-space-name { flex: 1; color: #d7dee6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* keyboard focus ring across app chrome (never shown on mouse click or exports) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:not(.editable):focus-visible {
+  outline: 2px solid #e8b23a;
+  outline-offset: 1px;
+}
+.armory-search input:focus-visible {
+  outline: none;
+}
+.armory-search:has(:focus-visible) {
+  border-color: #e8b23a;
+}
+.exporting *:focus-visible {
+  outline: none;
+}
+
+/* floating toast notifications (ui/ToastHost) */
+.toast-host {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 24px));
+}
+.toast-item {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  background: #1b222a;
+  border: 1px solid #384452;
+  border-radius: 4px;
+  color: #e8eef4;
+  padding: 9px 13px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: toast-in 0.16s ease-out;
+}
+.toast-item.ok { border-color: #365c3b; }
+.toast-item.error { border-color: #7a3a34; color: #ffc1b6; }
+.toast-item.info { border-color: #6b5620; }
+.toast-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e8b23a;
+}
+.toast-item.ok .toast-dot { background: #7cff81; }
+.toast-item.error .toast-dot { background: #ff7b6b; }
+.toast-text { overflow-wrap: anywhere; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* ---------- phones and narrow windows ---------- */
 @media (max-width: 760px) {
   .app { height: 100dvh; }
@@ -786,4 +858,6 @@ body {
   .picker-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
   .card-viewer-overlay { padding: 0; }
   .card-viewer { width: 100vw; height: 100dvh; border-radius: 0; }
+  .toast-host { right: 10px; left: 10px; bottom: 12px; align-items: stretch; max-width: none; }
+  .toast-item { width: 100%; }
 }
