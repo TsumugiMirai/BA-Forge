@@ -14,23 +14,6 @@
 
 不登录也能看原版单位、做卡并导出；卡库和自制专精需要账号。网站在手机上也能用。
 
-## 本地运行
-
-```sh
-npm install
-npm run dev      # http://localhost:5173/BA-Forge/
-npm run build    # 类型检查并打包到 dist/
-npm run verify   # 检查全部单位、配装、本地化和图片路径
-```
-
-推送到 `main` 后，GitHub Actions 会自动部署到 GitHub Pages。
-
-打包时（`vite.config.ts`）会在 `dist/` 里另外生成：每张游戏图片的 WebP 版本（仓库里保留 PNG，别的工具还在用）、中文和英文合并好的文字文件，以及带本次版本号的 `sw.js`。`sw.js` 让浏览器把网站文件存下来，第二次打开不用再下载；每次部署版本号都会变，旧的存储会自动清掉。万一要整个关掉它，发布一个只做 `self.registration.unregister()` 的 `sw.js` 即可。
-
-## 服务器
-
-在线卡库、账号、团队和自制专精数据保存在项目自己的服务器上：PostgreSQL + PostgREST，经 nginx 提供 `https://110.42.238.185/ba-recard/api`（地址见 `src/cloud/config.ts`）。谁能看到哪些卡由数据库的行级权限决定。安装、备份和重置密码见 [server/README.md](server/README.md)。服务器上的程序和路径沿用 `ba-recard` 这个名字。
-
 ## 目录
 
 ```
@@ -55,7 +38,7 @@ docs/           数据表、卡面布局和素材说明
 
 ## 来源与许可
 
-- 本项目由 [JohnJinHM/BA-ReCard](https://github.com/JohnJinHM/BA-ReCard)（作者 Starfall，MIT 许可证）发展而来，保留了原项目的全部提交历史。
+- 本项目由 [JohnJinHM/BA-ReCard](https://github.com/JohnJinHM/BA-ReCard)发展而来，保留了原项目的提交历史。
 - 游戏数据来自 [BA-Units](https://github.com/JohnJinHM/BA-Units)。
 - 《断箭》的游戏数据、图片和字体归游戏开发商和发行商所有。本项目是玩家自制工具，与官方无关。
 - 代码以 [MIT 许可证](LICENSE) 开源。
