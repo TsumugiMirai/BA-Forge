@@ -14,6 +14,7 @@ import { AuthGate } from '../auth/AuthForm'
 import { CardPreview } from '../ui/CardPreview'
 import { SpaceSwitch } from '../ui/SpaceSwitch'
 import { confirmDialog, openDialog } from '../ui/dialogs'
+import { showToast } from '../ui/ToastHost'
 import { normalizeSearch } from '../armory/search'
 import { t, type UiStringKey } from '../ui/i18n'
 import '../armory/armory.css'
@@ -197,13 +198,39 @@ export function SpecsPage() {
   }, [shownSpecs, drafts])
 
   const row = shownSpecs.find((s) => s.id === selected) ?? shownSpecs[0]
+  const value = row ? (drafts[row.id]?.value ?? inputOf(row)) : null
+  const dirty = !!row && !!drafts[row.id]
+  const viewableRefs = useMemo(
+    () =>
+      db && value
+        ? groupUnits(db, cardsById, value.units, lang)
+            .flatMap(([, list]) => list)
+            .filter((u) => !u.missing)
+            .map((u) => u.ref)
+        : [],
+    [db, value, cardsById, lang],
+  )
+  const viewIdx = viewing ? viewableRefs.findIndex((r) => sameRef(r, viewing)) : -1
   // a specialization just added opens with its name and nation to fill in
   const justAdded = useRef<number | null>(null)
+  const saveRef = useRef<() => void>(() => {})
   useEffect(() => {
     setNotice(null)
     setEditingInfo(row != null && row.id === justAdded.current)
     justAdded.current = null
   }, [row?.id])
+
+  useEffect(() => {
+    if (!authed) return
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 's') return
+      if (document.querySelector('.crop-overlay')) return
+      e.preventDefault()
+      saveRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [authed])
 
   if (!authed)
     return (
@@ -213,8 +240,10 @@ export function SpecsPage() {
     )
   if (!db) return null
 
-  const value = row ? (drafts[row.id]?.value ?? inputOf(row)) : null
-  const dirty = !!row && !!drafts[row.id]
+  const pushNotice = (n: Notice | null) => {
+    setNotice(n)
+    if (n) showToast(n.detail ? `${t(lang, n.key)}: ${n.detail}` : t(lang, n.key), n.kind)
+  }
 
   const edit = (next: SpecInput) => {
     if (!row) return
@@ -248,12 +277,15 @@ export function SpecsPage() {
         const { [row.id]: _, ...rest } = d
         return rest
       })
-      setNotice({ kind: 'ok', key: 'specSaved' })
+      pushNotice({ kind: 'ok', key: 'specSaved' })
     } catch (e) {
-      setNotice(failure(e))
+      pushNotice(failure(e))
     } finally {
       setSaving(false)
     }
+  }
+  saveRef.current = () => {
+    if (dirty && !saving) void save()
   }
   const add = async () => {
     setSaving(true)
@@ -273,7 +305,7 @@ export function SpecsPage() {
       replaceSpec(created)
       selectSpec(created.id)
     } catch (e) {
-      setNotice(failure(e))
+      pushNotice(failure(e))
     } finally {
       setSaving(false)
     }
@@ -292,8 +324,9 @@ export function SpecsPage() {
     try {
       await deleteSpec(row.id)
       dropSpec(row.id)
+      showToast(t(lang, 'specDeleted'), 'ok')
     } catch (e) {
-      setNotice(failure(e))
+      pushNotice(failure(e))
     } finally {
       setSaving(false)
     }
@@ -329,8 +362,9 @@ export function SpecsPage() {
       // follow it to its new space
       useAppStore.getState().setSpace(team ?? 'mine')
       selectSpec(row.id)
+      showToast(t(lang, 'specMoved'), 'ok')
     } catch (e) {
-      setNotice(failure(e))
+      pushNotice(failure(e))
     } finally {
       setSaving(false)
     }
@@ -419,7 +453,16 @@ export function SpecsPage() {
           onClose={() => setPicker(undefined)}
         />
       )}
-      {viewing && <CardPreview unitRef={viewing} returnTo="specs" onClose={() => setViewing(null)} />}
+      {viewing && (
+        <CardPreview
+          unitRef={viewing}
+          returnTo="specs"
+          onClose={() => setViewing(null)}
+          position={viewIdx >= 0 ? { index: viewIdx, total: viewableRefs.length } : undefined}
+          onPrev={viewIdx > 0 ? () => setViewing(viewableRefs[viewIdx - 1]!) : undefined}
+          onNext={viewIdx >= 0 && viewIdx < viewableRefs.length - 1 ? () => setViewing(viewableRefs[viewIdx + 1]!) : undefined}
+        />
+      )}
     </div>
   )
 }

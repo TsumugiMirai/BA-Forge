@@ -27,12 +27,19 @@ export function CardPreview({
   unitRef,
   returnTo,
   onClose,
+  onPrev,
+  onNext,
+  position,
   actions,
 }: {
   unitRef: SpecUnitRef
   /** the page the card maker's back button leads to */
   returnTo: View
   onClose(): void
+  /** switch to the previous / next card in the caller's list */
+  onPrev?(): void
+  onNext?(): void
+  position?: { index: number; total: number }
   /** more buttons for the bar (export, delete…) */
   actions?: ReactNode
 }) {
@@ -45,6 +52,10 @@ export function CardPreview({
   const [selection, setSelection] = useState<VariantSelection>({})
   const [loaded, setLoaded] = useState<{ card: CardModel; selection: VariantSelection } | null>(null)
   const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setSelection({})
+  }, [unitRef])
 
   useEffect(() => {
     if (unitRef.source !== 'card') return
@@ -105,15 +116,32 @@ export function CardPreview({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (document.querySelector('.dialog-overlay')) return
+      if (e.key === 'Escape') {
+        onClose()
+        return
+      }
+      const target = e.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      )
+        return
+      if (e.key === 'ArrowLeft' && onPrev) {
+        e.preventDefault()
+        onPrev()
+      } else if (e.key === 'ArrowRight' && onNext) {
+        e.preventDefault()
+        onNext()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, onPrev, onNext])
 
   return (
     <div className="crop-overlay card-viewer-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card-viewer" role="dialog" aria-label={card?.name}>
+      <div className="card-viewer" role="dialog" aria-modal="true" aria-label={card?.name}>
         <div className="card-viewer-bar">
           <div className="seg">
             <button className={compact ? 'active' : ''} onClick={() => setCompact(true)}>
@@ -123,6 +151,31 @@ export function CardPreview({
               {t(lang, 'expanded')}
             </button>
           </div>
+          {position && position.total > 1 && (
+            <div className="card-viewer-nav">
+              <div className="seg">
+                <button
+                  disabled={!onPrev}
+                  title={t(lang, 'prevCard')}
+                  aria-label={t(lang, 'prevCard')}
+                  onClick={onPrev}
+                >
+                  ‹
+                </button>
+                <button
+                  disabled={!onNext}
+                  title={t(lang, 'nextCard')}
+                  aria-label={t(lang, 'nextCard')}
+                  onClick={onNext}
+                >
+                  ›
+                </button>
+              </div>
+              <span className="card-viewer-pos">
+                {position.index + 1} / {position.total}
+              </span>
+            </div>
+          )}
           <span className="card-viewer-spacer" />
           {actions}
           <button className="primary" disabled={!card} onClick={edit}>

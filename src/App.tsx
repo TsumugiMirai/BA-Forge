@@ -8,6 +8,7 @@ import { exportSavedCardJson } from './export/exportJson'
 import { AuthDialog } from './auth/AuthForm'
 import { AccountDialog } from './auth/AccountDialog'
 import { DialogHost } from './ui/dialogs'
+import { ToastHost, showToast } from './ui/ToastHost'
 import { t } from './ui/i18n'
 import './app.css'
 
@@ -32,8 +33,17 @@ export default function App() {
   const lang = useAppStore((s) => s.lang)
   const view = useAppStore((s) => s.view)
   const pendingAction = useAppStore((s) => s.pendingAction)
+  const cloudNotice = useAppStore((s) => s.cloudNotice)
   const load = useAppStore((s) => s.load)
   const setView = useAppStore((s) => s.setView)
+
+  useEffect(() => {
+    if (!cloudNotice) return
+    const text = cloudNotice.detail
+      ? `${t(lang, cloudNotice.key)}: ${cloudNotice.detail}`
+      : t(lang, cloudNotice.key)
+    showToast(text, cloudNotice.kind)
+  }, [cloudNotice, lang])
 
   useEffect(() => {
     void load()
@@ -121,6 +131,7 @@ export default function App() {
       <AuthDialog />
       <AccountDialog />
       <DialogHost />
+      <ToastHost />
     </div>
   )
 }
@@ -142,9 +153,17 @@ function UnsavedDialog() {
   const notice = useAppStore((s) => s.cloudNotice)
   const [failed, setFailed] = useState(false)
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cancelPending()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [cancelPending])
+
   return (
-    <div className="crop-overlay" onClick={cancelPending}>
-      <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
+    <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && cancelPending()}>
+      <div className="confirm-dialog" role="dialog" aria-modal="true" aria-label={t(lang, 'unsavedTitle')}>
         <h3>{t(lang, 'unsavedTitle')}</h3>
         <p>{t(lang, 'unsavedBody')}</p>
         {failed && notice?.kind === 'error' && (

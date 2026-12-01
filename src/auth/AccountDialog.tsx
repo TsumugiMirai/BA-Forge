@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useAppStore } from '../state/store'
 import { removeTeamMember } from '../cloud/account'
 import { isAdmin } from './auth'
@@ -32,10 +32,22 @@ export function AccountDialog() {
   const open = useAppStore((s) => s.accountDialog)
   const openAccount = useAppStore((s) => s.openAccount)
   const account = useAppStore((s) => s.account)
+  const lang = useAppStore((s) => s.lang)
+
+  useEffect(() => {
+    if (!open || !account) return
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('.dialog-overlay')) return
+      if (e.key === 'Escape') openAccount(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, account, openAccount])
+
   if (!open || !account) return null
   return (
     <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && openAccount(false)}>
-      <div className="auth-dialog account-dialog">
+      <div className="auth-dialog account-dialog" role="dialog" aria-modal="true" aria-label={t(lang, 'accountSettings')}>
         <button className="picker-dialog-close auth-close" aria-label="close" onClick={() => openAccount(false)}>
           ×
         </button>

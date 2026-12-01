@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { LoginResult, RegisterResult } from './auth'
 import { useAppStore } from '../state/store'
 import type { UiStringKey } from '../ui/i18n'
@@ -157,11 +157,22 @@ export function AuthForm({ initialMode = 'login', onDone }: { initialMode?: Auth
 /** The login/sign-up dialog opened from the header. */
 export function AuthDialog() {
   const mode = useAppStore((s) => s.authDialog)
+  const lang = useAppStore((s) => s.lang)
   const openAuth = useAppStore((s) => s.openAuth)
+
+  useEffect(() => {
+    if (!mode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') openAuth(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mode, openAuth])
+
   if (!mode) return null
   return (
     <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && openAuth(null)}>
-      <div className="auth-dialog">
+      <div className="auth-dialog" role="dialog" aria-modal="true" aria-label={t(lang, mode === 'register' ? 'registerTitle' : 'loginTitle')}>
         <button className="picker-dialog-close auth-close" aria-label="close" onClick={() => openAuth(null)}>
           ×
         </button>

@@ -271,6 +271,8 @@ function OnlineLibrary() {
         : [],
     [db, shown, sort],
   )
+  const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups])
+  const viewIdx = viewing ? ordered.findIndex((c) => c.id === viewing.id) : -1
 
   if (!db) return null
 
@@ -410,6 +412,9 @@ function OnlineLibrary() {
           unitRef={{ source: 'card', id: viewing.id }}
           returnTo="library"
           onClose={() => setViewing(null)}
+          position={viewIdx >= 0 ? { index: viewIdx, total: ordered.length } : undefined}
+          onPrev={viewIdx > 0 ? () => setViewing(ordered[viewIdx - 1]!) : undefined}
+          onNext={viewIdx >= 0 && viewIdx < ordered.length - 1 ? () => setViewing(ordered[viewIdx + 1]!) : undefined}
           actions={
             <>
               <button onClick={() => void exportCloudCard(viewing.id)}>{t(lang, 'exportJson')}</button>

@@ -150,6 +150,8 @@ export async function offerDrafts(): Promise<void> {
         card: upgradeCard(db, card.card),
         baseline: card.baseline ? upgradeCard(db, card.baseline) : null,
         dirty: true,
+        cardPast: [],
+        cardFuture: [],
         colorTarget: null,
         cloudLinked: card.cloudLinked,
         pendingSpecIds: card.pendingSpecIds ?? [],

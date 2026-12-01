@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Cropper from 'react-easy-crop'
 import type { Area } from 'react-easy-crop'
 import { useAppStore } from '../state/store'
@@ -25,6 +25,17 @@ export function CropDialog({ imageSrc, onCancel, onDone }: Props) {
     setArea(pixels)
   }, [])
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCancel()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
   async function confirm() {
     if (!area) return
     const img = await loadImage(imageSrc)
@@ -48,8 +59,8 @@ export function CropDialog({ imageSrc, onCancel, onDone }: Props) {
   }
 
   return (
-    <div className="crop-overlay">
-      <div className="crop-dialog">
+    <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="crop-dialog" role="dialog" aria-modal="true" aria-label={t(lang, 'usePortrait')}>
         <div className="crop-area">
           <Cropper
             image={imageSrc}

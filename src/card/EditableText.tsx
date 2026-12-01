@@ -23,6 +23,7 @@ export function EditableText({ value, onChange, className, colorKey }: Props) {
   const isColorTarget = useAppStore((s) => colorKey != null && s.colorTarget === colorKey)
   const setColorTarget = useAppStore((s) => s.setColorTarget)
   const ref = useRef<HTMLSpanElement>(null)
+  const cancelingRef = useRef(false)
 
   const style = color ? { color } : undefined
   if (!editMode)
@@ -41,15 +42,26 @@ export function EditableText({ value, onChange, className, colorKey }: Props) {
       suppressContentEditableWarning
       spellCheck={false}
       onFocus={() => {
+        cancelingRef.current = false
         if (colorKey) setColorTarget(colorKey)
       }}
       onBlur={() => {
+        if (cancelingRef.current) {
+          cancelingRef.current = false
+          return
+        }
         const next = ref.current?.innerText ?? ''
         if (next !== value) onChange(next)
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
           e.preventDefault()
+          ref.current?.blur()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          cancelingRef.current = true
+          if (ref.current) ref.current.innerText = value
           ref.current?.blur()
         }
       }}
