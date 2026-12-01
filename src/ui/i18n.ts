@@ -319,6 +319,14 @@ const STRINGS = {
   },
   themeDefault: { eng: 'Theme default', chi: '主题默认色' },
   pickColor: { eng: 'Pick color', chi: '选择颜色' },
+  colorSwatchText: { eng: 'Text', chi: '正文浅绿' },
+  colorSwatchYellow: { eng: 'Yellow', chi: '点数黄' },
+  colorSwatchHeat: { eng: 'HEAT orange', chi: '破甲橙' },
+  colorSwatchGreen: { eng: 'Green', chi: '数量绿' },
+  colorSwatchDlc: { eng: 'DLC purple', chi: 'DLC 紫' },
+  colorSwatchWhite: { eng: 'White', chi: '纯白' },
+  colorSwatchDark: { eng: 'Panel dark', chi: '面板深灰' },
+  returnDelay: { eng: 'Return to battlegroup delay', chi: '阵亡回归时间' },
 
   // App chrome
   loadFailed: { eng: 'Failed to load data', chi: '数据加载失败' },

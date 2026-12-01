@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppStore } from '../state/store'
 import { normalizeSearch } from '../armory/search'
 import { t } from './i18n'
@@ -48,6 +49,17 @@ export function PickerDialog({ title, items, groups, iconClassName, onPick, onUp
   const [group, setGroup] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCancel()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
   const counts = useMemo(() => {
     const m = new Map<string, number>()
     for (const it of items) if (it.group) m.set(it.group, (m.get(it.group) ?? 0) + 1)
@@ -66,9 +78,9 @@ export function PickerDialog({ title, items, groups, iconClassName, onPick, onUp
   )
   const shownGroups = groups?.filter((g) => counts.has(g.key)) ?? []
 
-  return (
-    <div className="crop-overlay" onClick={onCancel}>
-      <div className="picker-dialog" onClick={(e) => e.stopPropagation()}>
+  return createPortal(
+    <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="picker-dialog" role="dialog" aria-modal="true" aria-label={title}>
         <div className="picker-dialog-head">
           <h3>{title}</h3>
           <button className="picker-dialog-close" onClick={onCancel} title={t(lang, 'close')}>
@@ -130,6 +142,7 @@ export function PickerDialog({ title, items, groups, iconClassName, onPick, onUp
           }}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
