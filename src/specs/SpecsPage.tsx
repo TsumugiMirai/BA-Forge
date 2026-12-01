@@ -379,7 +379,7 @@ export function SpecsPage() {
         </div>
       </aside>
 
-      <main className="specs-main">
+      <section className="specs-main">
         {row && value && (
           <SpecDeck
             key={row.id}
@@ -403,7 +403,7 @@ export function SpecsPage() {
             onOpenUnit={(ref) => setViewing(ref)}
           />
         )}
-      </main>
+      </section>
 
       {row && value && picker !== undefined && (
         <AddUnitsDialog

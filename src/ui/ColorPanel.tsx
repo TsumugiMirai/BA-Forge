@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { t } from './i18n'
+import { t, type UiStringKey } from './i18n'
 
 // Card theme palette (card.css custom properties) offered as one-click swatches.
-const THEME_SWATCHES: { color: string; label: string }[] = [
-  { color: '#e7f8e5', label: 'Text' },
-  { color: '#f4d42a', label: 'Yellow' },
-  { color: '#f66b06', label: 'HEAT orange' },
-  { color: '#7cff81', label: 'Green' },
-  { color: '#8f0ea9', label: 'DLC purple' },
-  { color: '#ffffff', label: 'White' },
-  { color: '#1e1e1e', label: 'Panel dark' },
+const THEME_SWATCHES: { color: string; labelKey: UiStringKey }[] = [
+  { color: '#e7f8e5', labelKey: 'colorSwatchText' },
+  { color: '#f4d42a', labelKey: 'colorSwatchYellow' },
+  { color: '#f66b06', labelKey: 'colorSwatchHeat' },
+  { color: '#7cff81', labelKey: 'colorSwatchGreen' },
+  { color: '#8f0ea9', labelKey: 'colorSwatchDlc' },
+  { color: '#ffffff', labelKey: 'colorSwatchWhite' },
+  { color: '#1e1e1e', labelKey: 'colorSwatchDark' },
 ]
 
 /** Accepts "#rgb", "#rrggbb", "rrggbb" or "r, g, b"; returns "#rrggbb" or null. */
@@ -81,7 +81,7 @@ export function ColorPanel() {
             key={s.color}
             className={`color-swatch ${color === s.color ? 'active' : ''}`}
             style={{ background: s.color }}
-            title={s.label}
+            title={t(lang, s.labelKey)}
             disabled={disabled}
             onClick={() => apply(s.color)}
           />

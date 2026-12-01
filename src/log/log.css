@@ -196,12 +196,9 @@
   border-radius: 4px;
 }
 .log-add { align-self: center; padding: 8px 18px; font-size: 13px; margin-top: 4px; }
-/* floats at the entry's middle-right (in the right gutter), out of the row flow */
+/* sits in-flow below the entry's victims so ScaledCard fit zoom includes it */
 .log-add-victim {
-  position: absolute;
-  right: -104px;
-  top: 50%;
-  transform: translateY(-50%);
+  align-self: flex-end;
   padding: 4px 10px;
   font-size: 12px;
 }

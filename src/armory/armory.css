@@ -35,8 +35,14 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.armory-flag { padding: 0 4px; }
-.armory-flag img { display: block; height: 22px; width: auto; }
+.armory-flag {
+  padding: 0 4px;
+  min-width: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.armory-flag img { display: block; width: 46px; height: 22px; object-fit: contain; }
 .armory-all:hover, .armory-flag:hover, .armory-spec:hover { border-color: #56637a; color: #fff; }
 .armory-all.active, .armory-flag.active, .armory-spec.active {
   border-color: #e8b23a;

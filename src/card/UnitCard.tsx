@@ -647,11 +647,11 @@ function TopInfoBar({ card }: { card: CardModel }) {
           {/* new style: "return to battlegroup delay" (clock+skull), appended
               as the last stat */}
           {style === 'new' && card.deathTimer && (
-            <div className="stat-item" title="Return to battlegroup delay">
+            <div className="stat-item" title={t(lang, 'returnDelay')}>
               <ColorableIcon
                 className="stat-icon"
                 src={iconUrl('DeathTimer')}
-                alt="Return to battlegroup delay"
+                alt={t(lang, 'returnDelay')}
                 colorKey="stat.deathTimer.icon"
               />
               <EditableText
@@ -925,7 +925,7 @@ function BottomCompactBar({ card }: { card: CardModel }) {
   const lang = useAppStore((s) => s.lang)
   const slots = useSlots()
   return (
-    <div className={`bottom-compact-bar ${style === 'new' ? 'new' : ''}`}>
+    <div className={`bottom-compact-bar ${style === 'new' ? 'new' : ''} ${editMode ? 'editing' : ''}`}>
       <div className="compact-grid compact-header">
         <span />
         <ColorableIcon
@@ -953,7 +953,9 @@ function BottomCompactBar({ card }: { card: CardModel }) {
       {card.weapons.map((w, wi) => (
         <CompactWeaponRow key={wi} index={wi}>
           {editMode && card.weapons.length > 1 && <WeaponMover index={wi} count={card.weapons.length} />}
-          <div className={`compact-weapon-left ${card.aircraft && showsMissileRange(w, editMode) ? 'has-distance' : ''}`}>
+          <div
+            className={`compact-weapon-left ${card.aircraft && showsMissileRange(w, editMode) ? 'has-distance' : ''} ${editMode && card.weapons.length > 1 ? 'has-mover' : ''}`}
+          >
             {editMode && <RemoveBtn className="compact-remove" onClick={() => slots.removeWeapon(wi)} />}
             <EditableText
               className="compact-weapon-name"
@@ -1059,12 +1061,6 @@ function BottomCompactBar({ card }: { card: CardModel }) {
                       />
                     </>
                   )}
-                  {editMode && (
-                    <RemoveBtn
-                      className="compact-ammo-remove"
-                      onClick={() => slots.removeAmmo(wi, ai)}
-                    />
-                  )}
                 </div>
                 <EditableText
                   className={`compact-stat ${a.compact.isHeat ? 'heat' : ''}`}
@@ -1130,6 +1126,12 @@ function BottomCompactBar({ card }: { card: CardModel }) {
                     accuracyCell
                   )
                 })()}
+                {editMode && (
+                  <RemoveBtn
+                    className="compact-ammo-remove"
+                    onClick={() => slots.removeAmmo(wi, ai)}
+                  />
+                )}
               </div>
             ))}
             {editMode && (

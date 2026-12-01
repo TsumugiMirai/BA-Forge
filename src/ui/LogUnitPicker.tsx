@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useAppStore } from '../state/store'
 import { thumbnailUrl } from '../assets'
 import { resolveCard, type VariantSelection } from '../data/resolve'
@@ -25,6 +26,17 @@ export function LogUnitPicker({ onPick, onUpload, onClear, onCancel }: Props) {
   const [unitId, setUnitId] = useState<number | null>(null)
   const [selection, setSelection] = useState<VariantSelection>({})
   const fileInput = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCancel()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
 
   const units = useMemo(() => {
     if (!db) return []
@@ -58,11 +70,13 @@ export function LogUnitPicker({ onPick, onUpload, onClear, onCancel }: Props) {
     }
   }
 
-  return (
-    <div className="crop-overlay" onClick={onCancel}>
-      <div className="picker-dialog" onClick={(e) => e.stopPropagation()}>
+  const dialogTitle = unitId == null ? t(lang, 'selectUnit') : t(lang, 'chooseVariant')
+
+  return createPortal(
+    <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="picker-dialog" role="dialog" aria-modal="true" aria-label={dialogTitle}>
         <div className="picker-dialog-head">
-          <h3>{unitId == null ? t(lang, 'selectUnit') : t(lang, 'chooseVariant')}</h3>
+          <h3>{dialogTitle}</h3>
           <button className="picker-dialog-close" onClick={onCancel} title={t(lang, 'close')}>
             ×
           </button>
@@ -156,7 +170,8 @@ export function LogUnitPicker({ onPick, onUpload, onClear, onCancel }: Props) {
           }}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

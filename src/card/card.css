@@ -81,8 +81,9 @@
 .slot-remove:hover { background: #b23; color: #fff; }
 /* inline variant (flows in the ammo header row instead of overlapping) */
 .slot-remove.inline { position: static; flex: none; }
-/* compact ammo remove sits in the gap above the shell silhouette */
-.slot-remove.compact-ammo-remove { top: -8px; right: -2px; }
+/* compact ammo remove sits cleanly in the right gutter of the ammo row */
+.compact-ammo { position: relative; }
+.slot-remove.compact-ammo-remove { top: 50%; right: -6px; transform: translateY(-50%); }
 
 /* edit mode: reorder weapons — ▲ / drag handle / ▼ at a row's left edge;
    the dragged row dims and a gold line marks where it will land */
@@ -548,6 +549,14 @@ span.hero-portrait { position: absolute; inset: 0; }
 .compact-weapon-icon { width: 104px; height: 40px; object-fit: contain; transform: scaleX(-1); }
 .compact-weapon-icon.no-flip { transform: none; }
 .compact-weapon-left .weapon-count { top: 18px; right: 2px; }
+/* edit mode: keep mover, empty count placeholder and delete button off the weapon silhouette */
+.compact-weapon-left.has-mover { padding-left: 18px; }
+.compact-weapon-left.has-mover .compact-weapon-icon { width: 102px; }
+.bottom-compact-bar.editing .compact-weapon-name { padding-right: 36px; }
+.compact-weapon-left .weapon-count.count-edit.empty { top: 2px; right: 20px; }
+.card-root.exporting .compact-weapon-left.has-mover { padding-left: 10px; }
+.card-root.exporting .compact-weapon-left.has-mover .compact-weapon-icon { width: 104px; }
+.card-root.exporting .bottom-compact-bar.editing .compact-weapon-name { padding-right: 0; }
 
 .compact-ammo-col { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
 /* pills overlap the ammo silhouette, like in game: yellow range pill at the
