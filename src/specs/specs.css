@@ -138,16 +138,6 @@
 .spec-unit.drop-before { box-shadow: -3px 0 0 0 #e8b23a; }
 .spec-unit.drop-after { box-shadow: 3px 0 0 0 #e8b23a; }
 /* a card from the library (not a stock unit): small dot top-left */
-.spec-unit-mark {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #7cff81;
-  pointer-events: none;
-}
 .spec-unit-remove {
   position: absolute;
   bottom: 4px;

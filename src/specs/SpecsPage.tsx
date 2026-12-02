@@ -782,7 +782,6 @@ function SpecDeck(props: {
                       )}
                       <span className="armory-tile-name">{u.name}</span>
                     </button>
-                    {u.custom && !u.missing && <span className="spec-unit-mark" title={t(lang, 'customCard')} />}
                     {/* on touch screens, where dragging does not work: move left / right */}
                     <span className="spec-unit-order">
                       <button
