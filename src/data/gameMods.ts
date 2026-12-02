@@ -101,7 +101,7 @@ export function makeGameSlotsCustom(db: GameDb, card: CardModel, unitId: number,
       mod.options.forEach((opt, oi) => {
         if (oi === mod.current) return
         const base: Record<string, unknown> = {}
-        for (const f of BASE_FIELDS[group]) base[f] = structuredClone(cards[oi]![f])
+        for (const f of BASE_FIELDS[group]) base[f] = structuredClone(cards[oi]![f]) ?? null
         opt.base = { ...opt.base, ...base }
       })
     }

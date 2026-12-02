@@ -161,7 +161,9 @@ export const BASE_FIELDS = {
   stats: ['stats', 'health', 'squadSize', 'deathTimer'],
   // smoke, APS, ECM, sprint, … and the amphibious / airdrop chips
   abilities: ['abilities', 'tags'],
-  portrait: ['portrait', 'background'],
+  // the portrait and the arsenal silhouette (e.g. a launcher with or without
+  // its extra missile boxes)
+  portrait: ['portrait', 'background', 'icon'],
 } as const satisfies Record<BaseGroup, readonly (keyof CardModel)[]>
 
 export type BaseField = (typeof BASE_FIELDS)[BaseGroup][number]
@@ -462,7 +464,9 @@ export function switchModOption(card: CardModel, slot: number, to: number) {
   // (edits included), the new option's own come back (an option without its
   // own yet starts from the card's)
   for (const field of controlledFields(s)) {
-    if (old) setBase(old, field, structuredClone(card[field]))
+    // null, not absent: an unset value (the game unit's own silhouette) is
+    // kept through saving, so choosing that option again brings it back
+    if (old) setBase(old, field, structuredClone(card[field]) ?? null)
     if (next.base && field in next.base) setField(card, field, structuredClone(next.base[field]))
   }
   delete next.base
