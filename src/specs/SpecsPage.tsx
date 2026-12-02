@@ -127,6 +127,35 @@ function groupUnits(db: GameDb, cards: Map<string, CloudCardMeta>, units: SpecUn
   return [...map.entries()].filter(([cat, list]) => cat !== OTHER || list.length > 0)
 }
 
+/** A specialization's emblem shown large, with a way to change it. */
+function EmblemView(props: { name: string; icon: string; onChange(): void; onClose(): void }) {
+  const lang = useAppStore((s) => s.lang)
+  const { onClose } = props
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="crop-overlay emblem-view-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="emblem-view" role="dialog" aria-modal="true" aria-label={props.name}>
+        <img src={props.icon} alt={props.name} />
+        <div className="emblem-view-name">{props.name}</div>
+        <div className="emblem-view-actions">
+          <button className="spec-button" onClick={props.onChange}>
+            {t(lang, 'changeIcon')}
+          </button>
+          <button className="spec-button primary" onClick={onClose}>
+            {t(lang, 'close')}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** a specialization's emblem: its icon, else its first letter */
 function SpecEmblem({ name, icon, size }: { name: string; icon: string | null; size: number }) {
   return (
@@ -523,6 +552,8 @@ function SpecDeck(props: {
   const groups = useMemo(() => groupUnits(db, cardsById, value.units, lang), [value.units, db, cardsById, lang])
   const joinable = memberTeams(teams)
   const ownerIsMe = row.created_by === account?.username
+  // the emblem shown large
+  const [viewingIcon, setViewingIcon] = useState(false)
   const unitCount = groups.reduce((n, [, list]) => n + list.length, 0)
   const budget = Object.values(value.points).reduce((n, p) => n + (Number(p) || 0), 0)
   const [exporting, setExporting] = useState(false)
@@ -560,8 +591,10 @@ function SpecDeck(props: {
       <div className="spec-deck-head">
         <button
           className="spec-deck-emblem"
-          title={t(lang, 'changeIcon')}
-          onClick={() => (props.editingInfo ? fileInput.current?.click() : props.onEditInfo(true))}
+          title={t(lang, value.icon ? 'viewEmblem' : 'changeIcon')}
+          onClick={() =>
+            value.icon ? setViewingIcon(true) : props.editingInfo ? fileInput.current?.click() : props.onEditInfo(true)
+          }
         >
           <SpecEmblem name={value.name} icon={value.icon} size={52} />
         </button>
@@ -686,6 +719,18 @@ function SpecDeck(props: {
             if (file) onChange({ ...value, icon: await readIcon(file) })
           }}
         />
+        {viewingIcon && value.icon && (
+          <EmblemView
+            name={value.name}
+            icon={value.icon}
+            onChange={() => {
+              setViewingIcon(false)
+              props.onEditInfo(true)
+              fileInput.current?.click()
+            }}
+            onClose={() => setViewingIcon(false)}
+          />
+        )}
       </div>
       {notice && (
         <div className={`spec-deck-notice ${notice.kind === 'error' ? 'saved-error' : 'cloud-ok'}`}>
