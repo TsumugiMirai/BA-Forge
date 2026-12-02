@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { View } from '../state/store'
 import { upgradeCard, useAppStore } from '../state/store'
 import type { SpecUnitRef } from '../cloud/specs'
-import { getCloudCard } from '../cloud/cloudCards'
+import { fetchCard } from '../cloud/cardCache'
 import { parseSavedCardFile } from '../state/savedCards'
 import type { VariantSelection } from '../data/resolve'
 import { resolveCard } from '../data/resolve'
@@ -256,7 +256,9 @@ function usePreviewCard(ref: SpecUnitRef | null) {
     setFailed(false)
     if (ref?.source !== 'card') return
     let live = true
-    getCloudCard(ref.id)
+    // kept in memory when opened or fetched ahead before (cloud/cardCache)
+    const version = useAppStore.getState().cloudCards.find((c) => c.id === ref.id)?.version
+    fetchCard(ref.id, version)
       .then((row) => {
         const entry = row ? parseSavedCardFile(JSON.stringify(row.data)) : null
         if (!live) return

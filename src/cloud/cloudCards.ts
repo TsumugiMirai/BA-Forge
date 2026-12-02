@@ -71,6 +71,16 @@ export async function getCloudCard(id: string): Promise<CloudCardRow | null> {
   return rows[0] ?? null
 }
 
+/** several cards in one request (the ones that exist and may be seen) */
+export function getCloudCards(ids: string[]): Promise<CloudCardRow[]> {
+  if (ids.length === 0) return Promise.resolve([])
+  return request<CloudCardRow[]>(
+    endpoint(TABLE, `?id=in.(${ids.map(encodeURIComponent).join(',')})&select=*`),
+    { headers: headers() },
+    TABLE,
+  )
+}
+
 /** Add a card to the library: to a team, or (null) to the account's own space. */
 export async function createCloudCard(input: CloudCardInput, teamId: number | null): Promise<CloudCardRow> {
   const rows = await request<CloudCardRow[]>(
