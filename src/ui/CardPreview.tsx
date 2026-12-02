@@ -47,79 +47,22 @@ export function CardPreview({
   /** more buttons for the bar (export, delete…) */
   actions?: ReactNode
 }) {
-  const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const openInMaker = useAppStore((s) => s.openInMaker)
   const openCloudInMaker = useAppStore((s) => s.openCloudInMaker)
   const [compact, setCompact] = useState(true)
-  // a game unit: its variant; an online card: the card, once loaded
-  const [selection, setSelection] = useState<VariantSelection>({})
-  const [loaded, setLoaded] = useState<{ card: CardModel; selection: VariantSelection } | null>(null)
-  const [failed, setFailed] = useState(false)
-  // a second card shown beside this one, to compare numbers
+  const main = usePreviewCard(unitRef)
+  const card = main.card
+  // a second card shown beside this one, to compare numbers; it stays while
+  // paging through the list, so several cards can be held against it
   const [comparing, setComparing] = useState<SpecUnitRef | null>(null)
   const [picking, setPicking] = useState(false)
-  const other = useLoadedCard(comparing)
-
-  useEffect(() => {
-    setSelection({})
-  }, [unitRef])
-
-  useEffect(() => {
-    if (unitRef.source !== 'card') return
-    let live = true
-    setLoaded(null)
-    setFailed(false)
-    getCloudCard(unitRef.id)
-      .then((row) => {
-        const entry = row ? parseSavedCardFile(JSON.stringify(row.data)) : null
-        if (!live) return
-        if (!entry) return setFailed(true)
-        setLoaded({ card: upgradeCard(db, entry.card), selection: entry.selection ?? {} })
-      })
-      .catch(() => live && setFailed(true))
-    return () => {
-      live = false
-    }
-  }, [unitRef, db])
-
-  const unitCard = useMemo(
-    () => (unitRef.source === 'unit' && db.units.has(unitRef.id) ? resolveCard(db, unitRef.id, selection) : null),
-    [unitRef, db, selection],
-  )
-  const card = unitRef.source === 'unit' ? unitCard : (loaded?.card ?? null)
-
-  const slots = useMemo(() => {
-    if (!card) return []
-    if (unitRef.source === 'unit') return gameModSlots(db, unitRef.id, selection)
-    if (card.mods) return cardModSlots(card.mods)
-    return card.unitId != null && db.units.has(card.unitId) ? gameModSlots(db, card.unitId, loaded?.selection ?? {}) : []
-  }, [card, unitRef, db, selection, loaded])
-
-  const pick = (slotKey: string, optionKey: string) => {
-    if (unitRef.source === 'unit') return setSelection((s) => ({ ...s, [Number(slotKey)]: Number(optionKey) }))
-    setLoaded((l) => {
-      if (!l) return l
-      const next = structuredClone(l.card)
-      let slot = Number(slotKey)
-      let option = Number(optionKey)
-      // a card still on its game unit's slots takes them as its own first
-      // (as in the card maker), then picks the option there
-      if (!next.mods && next.unitId != null) {
-        const game = gameModSlots(db, next.unitId, l.selection)
-        slot = game.findIndex((s) => s.key === slotKey)
-        option = game[slot]?.options.findIndex((o) => o.key === optionKey) ?? -1
-        makeGameSlotsCustom(db, next, next.unitId, l.selection)
-      }
-      if (slot >= 0 && option >= 0) chooseModOption(next, slot, option)
-      return { ...l, card: next }
-    })
-  }
+  const other = usePreviewCard(comparing)
 
   const edit = () => {
     onClose()
     if (unitRef.source === 'card') openCloudInMaker(unitRef.id, returnTo)
-    else openInMaker(unitRef.id, selection, returnTo)
+    else openInMaker(unitRef.id, main.selection, returnTo)
   }
 
   useEffect(() => {
@@ -148,9 +91,18 @@ export function CardPreview({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose, onPrev, onNext])
 
+  const shown = (c: CardModel) => (
+    <CardView value={{ readOnly: true, compact, colors: c.textColors ?? {} }}>
+      <UnitCard card={c} />
+    </CardView>
+  )
+  const waiting = (failed: boolean) => (
+    <div className={failed ? 'saved-error' : 'saved-hint'}>{t(lang, failed ? 'cloudMissing' : 'cloudLoading')}</div>
+  )
+
   return (
     <div className="crop-overlay card-viewer-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card-viewer" role="dialog" aria-modal="true" aria-label={card?.name}>
+      <div className={`card-viewer ${comparing ? 'comparing' : ''}`} role="dialog" aria-modal="true" aria-label={card?.name}>
         <div className="card-viewer-bar">
           <div className="seg">
             <button className={compact ? 'active' : ''} onClick={() => setCompact(true)}>
@@ -187,11 +139,7 @@ export function CardPreview({
           )}
           <span className="card-viewer-spacer" />
           {actions}
-          {comparing ? (
-            <button className="active" title={t(lang, 'compareStop')} onClick={() => setComparing(null)}>
-              {t(lang, 'compare')} ×
-            </button>
-          ) : (
+          {!comparing && (
             <button disabled={!card} title={t(lang, 'compareHint')} onClick={() => setPicking(true)}>
               {t(lang, 'compare')}
             </button>
@@ -203,37 +151,74 @@ export function CardPreview({
             ×
           </button>
         </div>
-        <div className="card-viewer-body">
-          {card ? (
-            <>
-              <ScaledCard className="card-viewer-card" zoom="both" max={1.5}>
-                <CardView value={{ readOnly: true, compact, colors: card.textColors ?? {} }}>
-                  <UnitCard card={card} />
-                </CardView>
-              </ScaledCard>
-              {comparing &&
-                (other.card ? (
-                  <ScaledCard className="card-viewer-card compare" zoom="both" max={1.5}>
-                    <CardView value={{ readOnly: true, compact, colors: other.card.textColors ?? {} }}>
-                      <UnitCard card={other.card} />
-                    </CardView>
-                  </ScaledCard>
-                ) : (
-                  <div className={`card-viewer-card compare compare-wait ${other.failed ? 'saved-error' : 'saved-hint'}`}>
-                    {t(lang, other.failed ? 'cloudMissing' : 'cloudLoading')}
-                  </div>
-                ))}
-              <div className="card-viewer-side">
-                <ArsenalTile card={card} />
-                {slots.length > 0 && <ModificationsPanel slots={slots} onSelect={pick} />}
+        {comparing ? (
+          <div className="card-viewer-body compare">
+            <div className="compare-col">
+              <div className="compare-head">
+                <span className="compare-tag">{t(lang, 'compareThis')}</span>
+                <span className="compare-name">{card?.name}</span>
               </div>
-            </>
-          ) : failed ? (
-            <div className="saved-error">{t(lang, 'cloudMissing')}</div>
-          ) : (
-            <div className="saved-hint">{t(lang, 'cloudLoading')}</div>
-          )}
-        </div>
+              {card ? (
+                <ScaledCard className="card-viewer-card" zoom="both" max={1.5}>
+                  {shown(card)}
+                </ScaledCard>
+              ) : (
+                waiting(main.failed)
+              )}
+              {main.slots.length > 0 && (
+                <div className="compare-mods">
+                  <ModificationsPanel slots={main.slots} onSelect={main.pick} />
+                </div>
+              )}
+            </div>
+            <div className="compare-col">
+              <div className="compare-head">
+                <span className="compare-tag other">{t(lang, 'compareOther')}</span>
+                <span className="compare-name">{other.card?.name}</span>
+                <span className="compare-head-fill" />
+                <button title={t(lang, 'compareWith')} onClick={() => setPicking(true)}>
+                  {t(lang, 'compareChange')}
+                </button>
+                <button title={t(lang, 'compareStop')} aria-label={t(lang, 'compareStop')} onClick={() => setComparing(null)}>
+                  ×
+                </button>
+              </div>
+              {other.card ? (
+                <ScaledCard className="card-viewer-card" zoom="both" max={1.5}>
+                  {shown(other.card)}
+                </ScaledCard>
+              ) : (
+                waiting(other.failed)
+              )}
+              {other.slots.length > 0 && (
+                <div className="compare-mods">
+                  <ModificationsPanel slots={other.slots} onSelect={other.pick} />
+                </div>
+              )}
+            </div>
+            {card && other.card && (
+              <div className="card-viewer-side compare-side">
+                <CompareTable a={card} b={other.card} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="card-viewer-body">
+            {card ? (
+              <>
+                <ScaledCard className="card-viewer-card" zoom="both" max={1.5}>
+                  {shown(card)}
+                </ScaledCard>
+                <div className="card-viewer-side">
+                  <ArsenalTile card={card} />
+                  {main.slots.length > 0 && <ModificationsPanel slots={main.slots} onSelect={main.pick} />}
+                </div>
+              </>
+            ) : (
+              waiting(main.failed)
+            )}
+          </div>
+        )}
       </div>
       {picking && (
         <ComparePicker
@@ -248,29 +233,147 @@ export function CardPreview({
   )
 }
 
-/** a library card (loaded from the server) or a game unit, for comparing */
-function useLoadedCard(ref: SpecUnitRef | null): { card: CardModel | null; failed: boolean } {
+/** A card to preview (a library card loaded from the server, or a game unit)
+ *  with its modification slots; picking an option changes only this copy. */
+function usePreviewCard(ref: SpecUnitRef | null) {
   const db = useAppStore((s) => s.db)!
-  const [state, setState] = useState<{ card: CardModel | null; failed: boolean }>({ card: null, failed: false })
+  // a game unit: its variant; an online card: the card, once loaded
+  const [selection, setSelection] = useState<VariantSelection>({})
+  const [loaded, setLoaded] = useState<{ card: CardModel; selection: VariantSelection } | null>(null)
+  const [failed, setFailed] = useState(false)
+
   useEffect(() => {
-    setState({ card: null, failed: false })
-    if (!ref) return
-    if (ref.source === 'unit') {
-      setState(db.units.has(ref.id) ? { card: resolveCard(db, ref.id, {}), failed: false } : { card: null, failed: true })
-      return
-    }
+    setSelection({})
+  }, [ref])
+
+  useEffect(() => {
+    setLoaded(null)
+    setFailed(false)
+    if (ref?.source !== 'card') return
     let live = true
     getCloudCard(ref.id)
       .then((row) => {
         const entry = row ? parseSavedCardFile(JSON.stringify(row.data)) : null
-        if (live) setState(entry ? { card: upgradeCard(db, entry.card), failed: false } : { card: null, failed: true })
+        if (!live) return
+        if (!entry) return setFailed(true)
+        setLoaded({ card: upgradeCard(db, entry.card), selection: entry.selection ?? {} })
       })
-      .catch(() => live && setState({ card: null, failed: true }))
+      .catch(() => live && setFailed(true))
     return () => {
       live = false
     }
   }, [ref, db])
-  return state
+
+  const unitCard = useMemo(
+    () => (ref?.source === 'unit' && db.units.has(ref.id) ? resolveCard(db, ref.id, selection) : null),
+    [ref, db, selection],
+  )
+  const card = ref?.source === 'unit' ? unitCard : (loaded?.card ?? null)
+  const missing = ref?.source === 'unit' && !db.units.has(ref.id)
+
+  const slots = useMemo(() => {
+    if (!card || !ref) return []
+    if (ref.source === 'unit') return gameModSlots(db, ref.id, selection)
+    if (card.mods) return cardModSlots(card.mods)
+    return card.unitId != null && db.units.has(card.unitId) ? gameModSlots(db, card.unitId, loaded?.selection ?? {}) : []
+  }, [card, ref, db, selection, loaded])
+
+  const pick = (slotKey: string, optionKey: string) => {
+    if (ref?.source === 'unit') return setSelection((s) => ({ ...s, [Number(slotKey)]: Number(optionKey) }))
+    setLoaded((l) => {
+      if (!l) return l
+      const next = structuredClone(l.card)
+      let slot = Number(slotKey)
+      let option = Number(optionKey)
+      // a card still on its game unit's slots takes them as its own first
+      // (as in the card maker), then picks the option there
+      if (!next.mods && next.unitId != null) {
+        const game = gameModSlots(db, next.unitId, l.selection)
+        slot = game.findIndex((s) => s.key === slotKey)
+        option = game[slot]?.options.findIndex((o) => o.key === optionKey) ?? -1
+        makeGameSlotsCustom(db, next, next.unitId, l.selection)
+      }
+      if (slot >= 0 && option >= 0) chooseModOption(next, slot, option)
+      return { ...l, card: next }
+    })
+  }
+
+  return { card, failed: failed || missing, slots, pick, selection }
+}
+
+function plainNumber(text: string): number | null {
+  const s = text.trim()
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : null
+}
+
+/** The two cards' numbers side by side, the rows that differ marked: cost,
+ *  armor and the stat row (matched by their icon). */
+function CompareTable({ a, b }: { a: CardModel; b: CardModel }) {
+  const lang = useAppStore((s) => s.lang)
+  const rows: { label: string; a: string; b: string }[] = [
+    // (health is the first of the stat row)
+    { label: t(lang, 'compareCost'), a: a.cost, b: b.cost },
+  ]
+  if (a.armor || b.armor)
+    for (const facing of ['front', 'sides', 'rear', 'top'] as const)
+      rows.push({
+        label: (a.armor ? a.armorLabels : b.armorLabels)[facing],
+        a: a.armor ? a.armor[facing].kinetic : '',
+        b: b.armor ? b.armor[facing].kinetic : '',
+      })
+  const key = (s: { icon: string | null; label: string }) => s.icon ?? s.label
+  const seen = new Set<string>()
+  for (const s of [...a.stats, ...b.stats]) {
+    const k = key(s)
+    if (seen.has(k)) continue
+    seen.add(k)
+    rows.push({
+      label: s.label,
+      a: a.stats.find((x) => key(x) === k)?.value ?? '',
+      b: b.stats.find((x) => key(x) === k)?.value ?? '',
+    })
+  }
+  if (a.squadSize || b.squadSize) rows.push({ label: t(lang, 'compareSquad'), a: a.squadSize, b: b.squadSize })
+  rows.push({
+    label: t(lang, 'compareWeapons'),
+    a: String(a.weapons.length),
+    b: String(b.weapons.length),
+  })
+
+  return (
+    <table className="compare-table">
+      <thead>
+        <tr>
+          <th />
+          <th>{t(lang, 'compareThis')}</th>
+          <th>{t(lang, 'compareOther')}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => {
+          const same = r.a.trim() === r.b.trim()
+          // a difference only for plain numbers (not "7:15", "2/4"…)
+          const na = plainNumber(r.a)
+          const nb = plainNumber(r.b)
+          return (
+            <tr key={i} className={same ? '' : 'diff'}>
+              <th>{r.label}</th>
+              <td>{r.a || '—'}</td>
+              <td>
+                {r.b || '—'}
+                {!same && na != null && nb != null && nb !== na && (
+                  <span className="compare-delta">
+                    {nb > na ? '+' : ''}
+                    {Math.round((nb - na) * 100) / 100}
+                  </span>
+                )}
+              </td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
 }
 
 /** pick the card to compare with: an online library card or a game unit */

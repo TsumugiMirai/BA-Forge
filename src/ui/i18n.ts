@@ -255,6 +255,12 @@ const STRINGS = {
   compareHint: { eng: 'Show another card beside this one', chi: '选一张卡并排对比' },
   compareStop: { eng: 'Stop comparing', chi: '关闭对比' },
   compareWith: { eng: 'Compare with…', chi: '选择对比的卡' },
+  compareThis: { eng: 'This card', chi: '当前' },
+  compareOther: { eng: 'Compared', chi: '对比' },
+  compareChange: { eng: 'Change…', chi: '换一张' },
+  compareCost: { eng: 'Cost', chi: '价格' },
+  compareSquad: { eng: 'Squad', chi: '人数' },
+  compareWeapons: { eng: 'Weapons', chi: '武器数' },
   arsenalTile: { eng: 'In a specialization', chi: '专精格预览' },
   arsenalTileHint: {
     eng: 'How the card shows in a specialization’s arsenal (silhouette, cost, name), at that size',
