@@ -246,6 +246,11 @@ interface AppState {
    *  when it has none or `asNew` is set; true on success */
   saveCloudCard(asNew?: boolean): Promise<boolean>
   removeCloudCard(id: string): Promise<void>
+  /** delete several online cards; the number deleted */
+  removeCloudCards(ids: string[]): Promise<number>
+  /** replace an online card's content with an imported card file, in place
+   *  (its id, space and specializations stay); true on success */
+  overwriteCloudCard(id: string, entry: SavedCard): Promise<boolean>
   /** move an online card to a team, or (null) to its maker's own space */
   moveCard(id: string, team: number | null): Promise<boolean>
 
@@ -259,6 +264,8 @@ interface AppState {
   selectSpec(id: number | null): void
   /** put an online card into exactly these specializations; true on success */
   setCardSpecs(cardId: string, specIds: number[]): Promise<boolean>
+  /** setCardSpecs for several cards, the list refreshed once at the end */
+  setManyCardSpecs(changes: { cardId: string; specIds: number[] }[]): Promise<boolean>
   togglePendingSpec(specId: number): void
   setSpecDrafts(update: (drafts: Record<number, SpecDraft>) => Record<number, SpecDraft>): void
   setReturnView(view: View | null): void
@@ -1033,6 +1040,54 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  async removeCloudCards(ids) {
+    set({ cloudBusy: true, cloudNotice: null })
+    const gone: string[] = []
+    try {
+      for (const id of ids) {
+        await deleteCloudCard(id)
+        gone.push(id)
+      }
+      set({ cloudNotice: { kind: 'ok', key: 'cloudDeleted' } })
+    } catch (e) {
+      set({ cloudNotice: cloudFailure(e) })
+    } finally {
+      set((s) => ({
+        cloudBusy: false,
+        cloudCards: s.cloudCards.filter((c) => !gone.includes(c.id)),
+        cloudLinked: s.cloudLinked && gone.includes(s.cloudLinked.id) ? null : s.cloudLinked,
+      }))
+      // the server also took them out of their specializations
+      if (gone.length > 0) void get().refreshSpecs()
+    }
+    return gone.length
+  },
+
+  async overwriteCloudCard(id, entry) {
+    const meta = get().cloudCards.find((c) => c.id === id)
+    if (!meta) return false
+    set({ cloudBusy: true, cloudNotice: null })
+    try {
+      const row = await updateCloudCard(id, meta.version, {
+        name: entry.name,
+        unit_id: entry.card.unitId,
+        data: await cardPayload(entry),
+      })
+      set((s) => ({
+        cloudNotice: { kind: 'ok', key: 'cloudUpdated' },
+        // (a copy open in the card maker keeps its old version, so saving it
+        // there reports the conflict instead of undoing the import)
+        cloudCards: [cardMeta({ ...meta, ...row }, entry.card), ...s.cloudCards.filter((c) => c.id !== id)],
+      }))
+      return true
+    } catch (e) {
+      set({ cloudNotice: cloudFailure(e) })
+      return false
+    } finally {
+      set({ cloudBusy: false })
+    }
+  },
+
   async moveCard(id, team) {
     const meta = get().cloudCards.find((c) => c.id === id)
     if (!meta) return false
@@ -1104,6 +1159,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ cloudNotice: cloudFailure(e) })
       return false
     } finally {
+      set({ specBusy: false })
+    }
+  },
+
+  async setManyCardSpecs(changes) {
+    set({ specBusy: true })
+    try {
+      for (const c of changes) await serverSetCardSpecs(c.cardId, c.specIds)
+      return true
+    } catch (e) {
+      set({ cloudNotice: cloudFailure(e) })
+      return false
+    } finally {
+      await get().refreshSpecs()
       set({ specBusy: false })
     }
   },
