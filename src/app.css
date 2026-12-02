@@ -930,3 +930,9 @@ textarea:focus-visible,
   .compare-mods { max-height: none; }
   .compare-side { width: auto; }
 }
+
+/* the compare picker's filter rows: source, specialization, category */
+.compare-filter { align-items: center; }
+.compare-filter-label { font-size: 11px; color: #6f7c89; min-width: 44px; }
+.compare-filter button.empty:not(.active) { opacity: 0.45; }
+.compare-filter .picker-count { margin-left: 5px; font-size: 10px; color: #6f7c89; }
