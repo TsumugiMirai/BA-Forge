@@ -256,3 +256,39 @@
   .add-units-dialog { width: 100vw; height: 100dvh; border-radius: 0; }
   .add-units-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
 }
+
+/* units and points of the whole specialization */
+.spec-deck-summary { display: flex; gap: 14px; font-size: 12px; color: #aab6c2; }
+.spec-deck-summary .off { color: #ffb36b; }
+.spec-cat-count { margin-left: 6px; font-size: 12px; font-weight: 600; color: #8b98a5; letter-spacing: 0; }
+/* replace a unit in its place */
+.spec-unit-replace {
+  position: absolute;
+  bottom: 4px;
+  right: 26px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 2px;
+  background: rgba(16, 21, 26, 0.85);
+  color: #8b98a5;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+  opacity: 0;
+}
+.spec-unit:hover .spec-unit-replace,
+.spec-unit-replace:focus { opacity: 1; }
+.spec-unit-replace:hover { color: #e8b23a; }
+@media (hover: none) {
+  .spec-unit-replace { opacity: 1; }
+}
+/* the PNG export: the deck without its buttons, on the page's background */
+.spec-deck.exporting { background: #101418; }
+.spec-deck.exporting .spec-deck-actions,
+.spec-deck.exporting .spec-unit-remove,
+.spec-deck.exporting .spec-unit-replace,
+.spec-deck.exporting .spec-unit-order,
+.spec-deck.exporting .spec-unit-add,
+.spec-deck.exporting .spec-deck-notice { display: none !important; }
