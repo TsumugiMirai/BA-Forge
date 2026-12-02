@@ -16,9 +16,12 @@ import { cardModSlots } from '../maker/ModsEditor'
 import { ScaledCard } from './ScaledCard'
 import { ModificationsPanel } from './ModificationsPanel'
 import { ArsenalTile } from './ArsenalTile'
-import type { PickerItem } from './PickerDialog'
-import { PickerDialog } from './PickerDialog'
-import { assetSrc, thumbnailUrl } from '../assets'
+import { createPortal } from 'react-dom'
+import { cardCategory } from '../cloud/cloudCards'
+import { specsByCard } from '../cloud/specs'
+import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
+import { normalizeSearch } from '../armory/search'
+import { assetSrc, flagUrl, thumbnailUrl } from '../assets'
 import { t } from './i18n'
 
 /**
@@ -47,6 +50,7 @@ export function CardPreview({
   /** more buttons for the bar (export, delete…) */
   actions?: ReactNode
 }) {
+  const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const openInMaker = useAppStore((s) => s.openInMaker)
   const openCloudInMaker = useAppStore((s) => s.openCloudInMaker)
@@ -222,6 +226,7 @@ export function CardPreview({
       </div>
       {picking && (
         <ComparePicker
+          category={card ? (card.category ?? (card.unitId != null ? (db.units.get(card.unitId)?.CategoryType ?? null) : null)) : null}
           onPick={(ref) => {
             setPicking(false)
             setComparing(ref)
@@ -376,47 +381,218 @@ function CompareTable({ a, b }: { a: CardModel; b: CardModel }) {
   )
 }
 
-/** pick the card to compare with: an online library card or a game unit */
-function ComparePicker({ onPick, onCancel }: { onPick(ref: SpecUnitRef): void; onCancel(): void }) {
+type CompareSource = 'units' | 'cards'
+/** the arsenal's unit categories in game order (Logistic has no units) */
+const COMPARE_CATEGORIES = [0, 1, 2, 3, 5, 6]
+
+/** Pick the card to compare with, narrowed like the arsenal: game units or
+ *  online library cards, a specialization (the game's, or a custom one) and
+ *  a category (at first the shown card's own), plus a search. */
+function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef): void; onCancel(): void }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const cloudCards = useAppStore((s) => s.cloudCards)
-  const items = useMemo<PickerItem[]>(
-    () => [
-      ...cloudCards.map((c) => {
-        const unit = c.unit_id != null ? db.units.get(c.unit_id) : undefined
-        return {
-          key: `card:${c.id}`,
-          label: c.name,
-          sub: c.cost ?? undefined,
-          url: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
-          group: 'cards',
-        }
-      }),
-      ...db.armoryUnits().map((u) => ({
-        key: `unit:${u.Id}`,
+  const customSpecs = useAppStore((s) => s.specs)
+  const { onCancel } = props
+  const [source, setSource] = useState<CompareSource>('units')
+  // a game specialization id (units) or a custom one (cards); null = all
+  const [spec, setSpec] = useState<number | null>(null)
+  // a nation: a game country id (units) or a custom specialization's
+  // nation text (cards); null = all
+  const [nation, setNation] = useState<number | string | null>(null)
+  const [category, setCategory] = useState<number | null>(props.category)
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onCancel()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
+  const gameSpecs = useMemo(() => db.armorySpecs(null), [db])
+  const cardSpecs = useMemo(() => specsByCard(customSpecs), [customSpecs])
+  const nations: { key: number | string; label: string; flag: string | null }[] =
+    source === 'units'
+      ? db.armoryCountries().map((c) => ({
+          key: c.Id,
+          label: db.locOr(`nation_${c.Name.toLowerCase()}`, c.UIName || c.Name),
+          flag: flagUrl(c.FlagFileName),
+        }))
+      : [...new Set((customSpecs ?? []).map((s) => (s.faction ?? '').trim()).filter(Boolean))].map((f) => ({
+          key: f,
+          label: f,
+          flag: null,
+        }))
+  const specChoices =
+    source === 'units'
+      ? gameSpecs
+          .filter((s) => nation == null || s.CountryId === nation)
+          .map((s) => ({ id: s.Id, label: db.locOr(s.UIName, s.Name ?? String(s.Id)) }))
+      : (customSpecs ?? [])
+          .filter((s) => nation == null || (s.faction ?? '').trim() === nation)
+          .map((s) => ({ id: s.id, label: s.name || `#${s.id}` }))
+  // the specializations of the chosen nation (a unit or card in none of them
+  // is left out; game units also by their own country)
+  const nationSpecs = new Set(specChoices.map((s) => s.id))
+
+  const items = useMemo(() => {
+    if (source === 'units')
+      return db.armoryUnits().map((u) => ({
+        ref: { source: 'unit', id: u.Id } as SpecUnitRef,
         label: u.HUDName ?? u.Name ?? `#${u.Id}`,
         sub: String(u.Cost ?? ''),
         url: thumbnailUrl(u.ThumbnailFileName),
-        group: 'units',
+        category: u.CategoryType as number | null,
+        country: u.CountryId as number | null,
+        specs: [...(db.unitSpecs.get(u.Id) ?? [])],
         search: db.unitSearchText(u.Id),
-      })),
-    ],
-    [cloudCards, db],
-  )
-  return (
-    <PickerDialog
-      title={t(lang, 'compareWith')}
-      items={items}
-      groups={[
-        { key: 'cards', label: t(lang, 'cloudTitle') },
-        { key: 'units', label: t(lang, 'navUnits') },
-      ]}
-      onPick={(key) => {
-        const id = key.slice(key.indexOf(':') + 1)
-        onPick(key.startsWith('card:') ? { source: 'card', id } : { source: 'unit', id: Number(id) })
-      }}
-      onCancel={onCancel}
-    />
+      }))
+    return cloudCards.map((c) => {
+      const unit = c.unit_id != null ? db.units.get(c.unit_id) : undefined
+      return {
+        ref: { source: 'card', id: c.id } as SpecUnitRef,
+        label: c.name,
+        sub: c.cost ?? '',
+        url: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+        category: cardCategory(c, unit?.CategoryType),
+        country: null as number | null,
+        specs: cardSpecs.get(c.id.toLowerCase()) ?? [],
+        search: `${c.author} ${unit?.HUDName ?? ''}`,
+      }
+    })
+  }, [source, db, cloudCards, cardSpecs])
+
+  const words = query.split(/\s+/).map(normalizeSearch).filter(Boolean)
+  const inSpec = items.filter((it) => {
+    if (spec != null) return it.specs.includes(spec)
+    if (nation == null) return true
+    return source === 'units' ? it.country === nation : it.specs.some((id) => nationSpecs.has(id))
+  })
+  const shown = inSpec
+    .filter((it) => category == null || it.category === category)
+    .filter((it) => {
+      if (words.length === 0) return true
+      const hay = normalizeSearch(`${it.label}|${it.sub}|${it.search}`)
+      return words.every((w) => hay.includes(w))
+    })
+    .sort((a, b) => (a.category ?? 99) - (b.category ?? 99) || a.label.localeCompare(b.label, 'zh-Hans-CN', { numeric: true }))
+  const catCount = (c: number) => inSpec.filter((it) => it.category === c).length
+
+  return createPortal(
+    <div className="crop-overlay" onMouseDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="picker-dialog compare-picker" role="dialog" aria-modal="true" aria-label={t(lang, 'compareWith')}>
+        <div className="picker-dialog-head">
+          <h3>{t(lang, 'compareWith')}</h3>
+          <button className="picker-dialog-close" onClick={onCancel} title={t(lang, 'close')}>
+            ×
+          </button>
+        </div>
+        <input
+          className="picker-search"
+          placeholder={t(lang, 'search')}
+          value={query}
+          autoFocus
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="picker-groups compare-filter">
+          <span className="compare-filter-label">{t(lang, 'compareSource')}</span>
+          {(['units', 'cards'] as const).map((k) => (
+            <button
+              key={k}
+              className={source === k ? 'active' : ''}
+              onClick={() => {
+                setSource(k)
+                setNation(null)
+                setSpec(null)
+              }}
+            >
+              {t(lang, k === 'units' ? 'navUnits' : 'cloudTitle')}
+            </button>
+          ))}
+        </div>
+        {nations.length > 1 && (
+          <div className="picker-groups compare-filter">
+            <span className="compare-filter-label">{t(lang, 'compareNation')}</span>
+            <button
+              className={nation == null ? 'active' : ''}
+              onClick={() => {
+                setNation(null)
+                setSpec(null)
+              }}
+            >
+              {t(lang, 'filterAll')}
+            </button>
+            {nations.map((n) => (
+              <button
+                key={n.key}
+                className={nation === n.key ? 'active' : ''}
+                onClick={() => {
+                  setNation(nation === n.key ? null : n.key)
+                  setSpec(null)
+                }}
+              >
+                {n.flag && <img className="compare-flag" src={n.flag} alt="" />}
+                {n.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {specChoices.length > 0 && (
+          <div className="picker-groups compare-filter">
+            <span className="compare-filter-label">{t(lang, 'compareSpec')}</span>
+            <button className={spec == null ? 'active' : ''} onClick={() => setSpec(null)}>
+              {t(lang, 'filterAll')}
+            </button>
+            {specChoices.map((s) => (
+              <button key={s.id} className={spec === s.id ? 'active' : ''} onClick={() => setSpec(spec === s.id ? null : s.id)}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="picker-groups compare-filter">
+          <span className="compare-filter-label">{t(lang, 'compareCategory')}</span>
+          <button className={category == null ? 'active' : ''} onClick={() => setCategory(null)}>
+            {t(lang, 'allCategories')}
+          </button>
+          {COMPARE_CATEGORIES.map((c) => (
+            <button
+              key={c}
+              className={`${category === c ? 'active' : ''} ${catCount(c) === 0 ? 'empty' : ''}`}
+              onClick={() => setCategory(c)}
+            >
+              {db.locOr(UnitCategoryLocKey[c], UnitCategoryType[c] ?? '')}
+              <span className="picker-count">{catCount(c)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="picker-dialog-grid">
+          {shown.map((it) => (
+            <button
+              key={`${it.ref.source}:${it.ref.id}`}
+              className="picker-icon-cell"
+              title={it.sub ? `${it.label}\n${it.sub}` : it.label}
+              onClick={() => props.onPick(it.ref)}
+            >
+              {it.url ? <img className="picker-icon-img" src={it.url} alt="" loading="lazy" /> : <span className="picker-icon-img" />}
+              <span className="picker-icon-label">{it.label}</span>
+              {it.sub && <span className="picker-icon-sub">{it.sub}</span>}
+            </button>
+          ))}
+          {shown.length === 0 && <div className="picker-empty">{t(lang, 'noMatches')}</div>}
+        </div>
+        <div className="picker-dialog-actions">
+          <span style={{ flex: 1 }} />
+          <span className="picker-count">{shown.length}</span>
+          <button onClick={onCancel}>{t(lang, 'cancel')}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
