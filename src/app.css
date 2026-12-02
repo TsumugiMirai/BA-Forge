@@ -882,5 +882,51 @@ textarea:focus-visible,
 .arsenal-tile img, .arsenal-tile-img { width: 112px; height: 58px; object-fit: contain; }
 .arsenal-tile-cost { position: absolute; top: 4px; right: 8px; color: #f4d42a; font-size: 15px; font-weight: 700; }
 .arsenal-tile-name { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
-.card-viewer-card.compare { border-left: 1px dashed #2a323c; padding-left: 8px; }
-.card-viewer-card.compare-wait { display: flex; align-items: center; justify-content: center; }
+
+/* comparing two cards (ui/CardPreview): a wider box, a column per card with
+   its own modification options, and the numbers side by side */
+.card-viewer.comparing { width: min(1560px, calc(100vw - 32px)); }
+.card-viewer-body.compare { gap: 14px; }
+.compare-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.compare-col + .compare-col { border-left: 1px dashed #2a323c; padding-left: 14px; }
+.compare-col .card-viewer-card { flex: 1; min-height: 0; }
+.compare-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+.compare-head-fill { flex: 1; }
+.compare-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: #2a323c;
+  color: #c9d3dd;
+}
+.compare-tag.other { background: #3a2f12; color: #e8b23a; }
+.compare-name { font-size: 13px; font-weight: 700; color: #e7f8e5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compare-head button {
+  background: #10151a;
+  border: 1px solid #2a323c;
+  color: #d7dee6;
+  font-family: inherit;
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.compare-head button:hover { border-color: #56637a; }
+.compare-mods { flex: none; max-height: 32%; overflow-y: auto; }
+.compare-side { width: 250px; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.compare-table th, .compare-table td { padding: 4px 6px; text-align: right; border-bottom: 1px solid #222a33; }
+.compare-table th:first-child { text-align: left; color: #8b98a5; font-weight: 600; }
+.compare-table thead th { color: #aab6c2; font-weight: 700; }
+.compare-table thead th:last-child { color: #e8b23a; }
+.compare-table tr.diff td { color: #e7f8e5; font-weight: 700; }
+.compare-table tr:not(.diff) td { color: #6f7c89; }
+.compare-delta { display: block; font-size: 10px; color: #e8b23a; font-weight: 600; }
+@media (max-width: 760px) {
+  .card-viewer-body.compare { flex-direction: column; }
+  .compare-col + .compare-col { border-left: none; padding-left: 0; border-top: 1px dashed #2a323c; padding-top: 10px; }
+  .compare-col .card-viewer-card { flex: none; }
+  .compare-mods { max-height: none; }
+  .compare-side { width: auto; }
+}
