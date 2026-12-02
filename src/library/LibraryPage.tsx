@@ -9,6 +9,7 @@ import { cardCategory, costNumber } from '../cloud/cloudCards'
 import { cloudEnabled } from '../cloud/config'
 import type { SpecRow } from '../cloud/specs'
 import { specsByCard } from '../cloud/specs'
+import { fetchCard, prefetchCards } from '../cloud/cardCache'
 import type { Owned, Space } from '../cloud/spaces'
 import { canManage, inSpace, spaceTeam } from '../cloud/spaces'
 import { parseSavedCardFile } from '../state/savedCards'
@@ -291,6 +292,12 @@ function OnlineLibrary() {
   )
   const ordered = useMemo(() => groups.flatMap((g) => g.items), [groups])
   const viewIdx = viewing ? ordered.findIndex((c) => c.id === viewing.id) : -1
+  // while one card is open, the ones before and after it are fetched, so
+  // paging through them does not wait for the server
+  useEffect(() => {
+    if (viewIdx < 0) return
+    void prefetchCards(ordered.slice(Math.max(0, viewIdx - 2), viewIdx + 4))
+  }, [viewIdx, ordered])
 
   if (!db) return null
 
@@ -701,6 +708,8 @@ function OnlineTile(props: {
   const setCardSpecs = useAppStore((s) => s.setCardSpecs)
   const [picking, setPicking] = useState(false)
   const pickRef = useRef<HTMLDivElement>(null)
+  // resting the pointer on a tile fetches its card, so a click opens it sooner
+  const hover = useRef<number | undefined>(undefined)
   const info = unitInfo(db, c.unit_id)
   const thumb = assetSrc(c.icon) || info.thumb
   const cost = costNumber(c.cost) ?? info.cost
@@ -721,6 +730,11 @@ function OnlineTile(props: {
     <div className={`library-tile ${props.linked ? 'linked' : ''} ${props.picked ? 'picked' : ''}`}>
       <button
         className="library-tile-main"
+        onPointerEnter={() => {
+          window.clearTimeout(hover.current)
+          hover.current = window.setTimeout(() => void fetchCard(c.id, c.version), 120)
+        }}
+        onPointerLeave={() => window.clearTimeout(hover.current)}
         title={props.selecting ? undefined : t(lang, 'openCard')}
         aria-pressed={props.selecting ? props.picked : undefined}
         onClick={props.onOpen}

@@ -8,6 +8,7 @@ import { cardCategory, costNumber } from '../cloud/cloudCards'
 import { CloudAuthError, CloudConflictError, CloudHttpError } from '../cloud/rest'
 import type { SpecInput, SpecRow, SpecUnitRef } from '../cloud/specs'
 import { createSpec, deleteSpec, moveSpec, saveSpec } from '../cloud/specs'
+import { prefetchCards } from '../cloud/cardCache'
 import { canManage, inSpace, memberTeams, spaceTeam } from '../cloud/spaces'
 import { cloudEnabled } from '../cloud/config'
 import { AuthGate } from '../auth/AuthForm'
@@ -245,6 +246,15 @@ export function SpecsPage() {
     [db, value, cardsById, lang],
   )
   const viewIdx = viewing ? viewableRefs.findIndex((r) => sameRef(r, viewing)) : -1
+  // the shown specialization's library cards are fetched in the background
+  // (a few requests for all of them), so opening and paging through them
+  // does not wait for the server
+  useEffect(() => {
+    const cards = viewableRefs
+      .filter((r): r is { source: 'card'; id: string } => r.source === 'card')
+      .map((r) => ({ id: r.id, version: cardsById.get(r.id)?.version }))
+    if (cards.length > 0) void prefetchCards(cards)
+  }, [viewableRefs, cardsById])
   // a specialization just added opens with its name and nation to fill in
   const justAdded = useRef<number | null>(null)
   const saveRef = useRef<() => void>(() => {})
