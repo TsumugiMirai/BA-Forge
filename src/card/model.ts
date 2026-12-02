@@ -149,9 +149,9 @@ export interface CardModOption {
 
 /** groups of card properties an option can change besides weapons, cost and
  *  name (like the game's armor packages, sensors, protection systems) */
-export type BaseGroup = 'armor' | 'stats' | 'abilities' | 'portrait'
+export type BaseGroup = 'armor' | 'stats' | 'abilities' | 'portrait' | 'icon'
 
-export const BASE_GROUPS: BaseGroup[] = ['armor', 'stats', 'abilities', 'portrait']
+export const BASE_GROUPS: BaseGroup[] = ['armor', 'stats', 'abilities', 'portrait', 'icon']
 
 /** the card fields each group covers */
 export const BASE_FIELDS = {
@@ -161,9 +161,10 @@ export const BASE_FIELDS = {
   stats: ['stats', 'health', 'squadSize', 'deathTimer'],
   // smoke, APS, ECM, sprint, … and the amphibious / airdrop chips
   abilities: ['abilities', 'tags'],
-  // the portrait and the arsenal silhouette (e.g. a launcher with or without
-  // its extra missile boxes)
-  portrait: ['portrait', 'background', 'icon'],
+  portrait: ['portrait', 'background'],
+  // the arsenal silhouette, on its own so an option can change it without a
+  // portrait of its own (e.g. a launcher with or without its missile boxes)
+  icon: ['icon'],
 } as const satisfies Record<BaseGroup, readonly (keyof CardModel)[]>
 
 export type BaseField = (typeof BASE_FIELDS)[BaseGroup][number]
@@ -176,7 +177,7 @@ export interface CardModSlot {
   /** index of the chosen option */
   current: number
   /** card properties each option of this slot has its own of (armor, stats,
-   *  abilities, portrait); absent = the options share the card's */
+   *  abilities, portrait, silhouette); absent = the options share the card's */
   controls?: BaseGroup[]
 }
 

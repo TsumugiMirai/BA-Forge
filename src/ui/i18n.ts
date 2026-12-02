@@ -227,8 +227,8 @@ const STRINGS = {
   modNameNone: { eng: '(keeps the name)', chi: '（不改名）' },
   importOptionWeapons: { eng: 'Take from a card…', chi: '从卡片导入…' },
   importOptionWeaponsHint: {
-    eng: 'Gives the chosen option the weapons of another card, and the properties this slot controls (armor, stats, abilities, portrait and silhouette), to merge two cards into one like the game’s squad loadouts. Weapons this card already has as its own stay shared.',
-    chi: '把另一张卡的武器，以及这个改装件勾选控制的属性（装甲、属性、能力、立绘/剪影），设为当前选中选项的内容，用来把两张卡合并成一张（像游戏里的班组配置）。两张卡都有的武器保持共用。',
+    eng: 'Gives the chosen option the weapons of another card, and the properties this slot controls (armor, stats, abilities, portrait, silhouette), to merge two cards into one like the game’s squad loadouts. Weapons this card already has as its own stay shared.',
+    chi: '把另一张卡的武器，以及这个改装件勾选控制的属性（装甲、属性、能力、立绘、剪影），设为当前选中选项的内容，用来把两张卡合并成一张（像游戏里的班组配置）。两张卡都有的武器保持共用。',
   },
   modControls: { eng: 'Each option has its own', chi: '每个选项各自的' },
   modControlsHint: {
@@ -239,7 +239,17 @@ const STRINGS = {
   modControlArmor: { eng: 'Armor', chi: '装甲' },
   modControlStats: { eng: 'Stats', chi: '属性' },
   modControlAbilities: { eng: 'Abilities', chi: '能力' },
-  modControlPortrait: { eng: 'Portrait & silhouette', chi: '立绘/剪影' },
+  modControlPortrait: { eng: 'Portrait', chi: '立绘' },
+  modControlIcon: { eng: 'Silhouette', chi: '单位剪影' },
+  compare: { eng: 'Compare', chi: '对比' },
+  compareHint: { eng: 'Show another card beside this one', chi: '选一张卡并排对比' },
+  compareStop: { eng: 'Stop comparing', chi: '关闭对比' },
+  compareWith: { eng: 'Compare with…', chi: '选择对比的卡' },
+  arsenalTile: { eng: 'In a specialization', chi: '专精格预览' },
+  arsenalTileHint: {
+    eng: 'How the card shows in a specialization’s arsenal (silhouette, cost, name), at that size',
+    chi: '卡片在专精表里的样子（剪影、价格、名称），与专精格同尺寸',
+  },
 
   modWeaponsHint: {
     eng: 'Ticked weapons belong to the chosen option: picking another option swaps them for that option’s own weapons. Pick an option, add its weapons to the card and tick them here.',

@@ -861,3 +861,26 @@ textarea:focus-visible,
   .toast-host { right: 10px; left: 10px; bottom: 12px; align-items: stretch; max-width: none; }
   .toast-item { width: 100%; }
 }
+
+/* a card as its specialization tile (ui/ArsenalTile), same size as #specs */
+.arsenal-tile-preview { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.arsenal-tile-label { font-size: 11px; color: #aab6c2; }
+.arsenal-tile {
+  position: relative;
+  align-self: flex-start;
+  width: 136px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 6px 8px;
+  background: #10151a;
+  border: 1px solid #2a323c;
+  border-radius: 3px;
+  color: #e7f8e5;
+}
+.arsenal-tile img, .arsenal-tile-img { width: 112px; height: 58px; object-fit: contain; }
+.arsenal-tile-cost { position: absolute; top: 4px; right: 8px; color: #f4d42a; font-size: 15px; font-weight: 700; }
+.arsenal-tile-name { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+.card-viewer-card.compare { border-left: 1px dashed #2a323c; padding-left: 8px; }
+div.card-viewer-card.compare { display: flex; align-items: center; justify-content: center; }

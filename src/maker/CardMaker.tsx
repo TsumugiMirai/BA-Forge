@@ -4,6 +4,7 @@ import type { UiStringKey } from '../ui/i18n'
 import { t } from '../ui/i18n'
 import { CardPanel } from '../ui/CardPanel'
 import { ModsEditor } from './ModsEditor'
+import { ArsenalTile } from '../ui/ArsenalTile'
 import { ColorPanel } from '../ui/ColorPanel'
 import { CropDialog } from '../ui/CropDialog'
 import type { CardZoom } from '../ui/ScaledCard'
@@ -270,6 +271,7 @@ export function CardMaker() {
       </main>
 
       <aside className="sidebar right">
+        {!isLog && card && <ArsenalTile card={card} />}
         {!isLog && <CardPanel />}
         {!isLog && card && <ModsEditor />}
         <ColorPanel />
