@@ -10,7 +10,7 @@ import { cloudEnabled } from '../cloud/config'
 import type { SpecRow } from '../cloud/specs'
 import { specsByCard } from '../cloud/specs'
 import type { Owned, Space } from '../cloud/spaces'
-import { canManage, inSpace } from '../cloud/spaces'
+import { canManage, inSpace, spaceTeam } from '../cloud/spaces'
 import { parseSavedCardFile } from '../state/savedCards'
 import type { SavedCard } from '../state/savedCards'
 import { exportSavedCardJson } from '../export/exportJson'
@@ -18,7 +18,8 @@ import { AuthGate } from '../auth/AuthForm'
 import { SpecBadge, SpecChips } from '../ui/SpecChips'
 import { SpaceSwitch } from '../ui/SpaceSwitch'
 import { CardPreview } from '../ui/CardPreview'
-import { alertDialog, confirmDialog } from '../ui/dialogs'
+import { alertDialog, confirmDialog, openDialog } from '../ui/dialogs'
+import { showToast } from '../ui/ToastHost'
 import { t } from '../ui/i18n'
 import './library.css'
 
@@ -48,6 +49,14 @@ function unitInfo(db: GameDb, unitId: number | null) {
     thumb: thumbnailUrl(unit?.ThumbnailFileName ?? null),
     cost: unit?.Cost ?? null,
   }
+}
+
+/** when a card was saved: the time today, else the date */
+function shortTime(iso: string): string {
+  const d = new Date(iso)
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : d.toLocaleDateString()
 }
 
 /** arsenal categories in the game's order: recon first, aircraft last */
@@ -198,6 +207,10 @@ function OnlineLibrary() {
   const refreshTeams = useAppStore((s) => s.refreshTeams)
   const removeCloudCard = useAppStore((s) => s.removeCloudCard)
   const uploadCardFile = useAppStore((s) => s.uploadCardFile)
+  const overwriteCloudCard = useAppStore((s) => s.overwriteCloudCard)
+  const removeCloudCards = useAppStore((s) => s.removeCloudCards)
+  const setManyCardSpecs = useAppStore((s) => s.setManyCardSpecs)
+  const specBusy = useAppStore((s) => s.specBusy)
   const exportCloudCard = useAppStore((s) => s.exportCloudCard)
   const [query, setQuery] = useState('')
   const [specFilter, setSpecFilter] = useState<SpecFilter>('all')
@@ -205,6 +218,10 @@ function OnlineLibrary() {
   const [sort, setSort] = useState<Sort>('game')
   const [viewing, setViewing] = useState<CloudCardMeta | null>(null)
   const importInput = useRef<HTMLInputElement>(null)
+  // batch mode: tiles are picked instead of opened, a bar acts on the picked
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const [batchSpec, setBatchSpec] = useState<number | ''>('')
   const me = account?.username ?? null
 
   useEffect(() => {
@@ -214,6 +231,7 @@ function OnlineLibrary() {
   }, [refreshTeams, refreshCloud, refreshSpecs])
   // a specialization of another space is no filter here
   useEffect(() => setSpecFilter('all'), [space])
+  useEffect(() => setPicked(new Set()), [space, selecting])
 
   const bySpec = useMemo(() => specsByCard(specs), [specs])
   const specsOf = (c: CloudCardMeta) => bySpec.get(c.id.toLowerCase()) ?? []
@@ -276,10 +294,30 @@ function OnlineLibrary() {
 
   if (!db) return null
 
+  const specNames = (cards: CloudCardMeta[]) => {
+    const ids = new Set(cards.flatMap((c) => specsOf(c)))
+    return (specs ?? []).filter((s) => ids.has(s.id)).map((s) => s.name || `#${s.id}`)
+  }
+  /** the warning about specializations that would lose the cards */
+  const inSpecsWarning = (cards: CloudCardMeta[]) => {
+    const names = specNames(cards)
+    return names.length > 0 ? (
+      <p className="library-warn">
+        {t(lang, 'deleteInSpecs')}
+        <strong>{names.join('、')}</strong>
+      </p>
+    ) : null
+  }
+
   const remove = async (c: CloudCardMeta) => {
     const ok = await confirmDialog({
       title: t(lang, 'cloudDeleteTitle'),
-      body: <p>{c.name}</p>,
+      body: (
+        <>
+          <p>{c.name}</p>
+          {inSpecsWarning([c])}
+        </>
+      ),
       confirm: t(lang, 'delete'),
       cancel: t(lang, 'cancel'),
       danger: true,
@@ -288,6 +326,135 @@ function OnlineLibrary() {
       setViewing(null)
       void removeCloudCard(c.id)
     }
+  }
+
+  const unitCategory = (unitId: number | null) => (unitId != null ? db.units.get(unitId)?.CategoryType : undefined)
+  /** a card of the space imports go to with the same name and category */
+  const sameCard = (entry: SavedCard): CloudCardMeta | undefined => {
+    const team = spaceTeam(space)
+    const name = entry.name.trim().toLowerCase()
+    const category = entry.card.category ?? unitCategory(entry.card.unitId) ?? null
+    return useAppStore
+      .getState()
+      .cloudCards.find(
+        (c) =>
+          (c.team_id ?? null) === team &&
+          (team != null || c.created_by === me) &&
+          c.name.trim().toLowerCase() === name &&
+          cardCategory(c, unitCategory(c.unit_id)) === category,
+      )
+  }
+  const importFiles = async (files: File[]) => {
+    const bad: string[] = []
+    // the answer ticked "for the rest" of the files
+    let forRest: string | null = null
+    for (const [i, f] of files.entries()) {
+      const entry = parseSavedCardFile(await f.text())
+      if (!entry) {
+        bad.push(f.name)
+        continue
+      }
+      const same = sameCard(entry)
+      let choice = 'new'
+      if (same) {
+        if (forRest) choice = forRest
+        else {
+          const others = files.length - i - 1
+          const r = await openDialog({
+            title: t(lang, 'importSameTitle'),
+            body: (
+              <>
+                <p>
+                  <strong>{entry.name}</strong>
+                </p>
+                <p>
+                  {t(lang, 'importSameBody')
+                    .replace('{author}', same.author || '—')
+                    .replace('{time}', new Date(same.updated_at).toLocaleString())}
+                </p>
+                {specNames([same]).length > 0 && (
+                  <p>
+                    {t(lang, 'importSameSpecs')}
+                    {specNames([same]).join('、')}
+                  </p>
+                )}
+              </>
+            ),
+            choices: [
+              { key: 'skip', label: t(lang, 'importSkip') },
+              { key: 'new', label: t(lang, 'importAsNew') },
+              { key: 'overwrite', label: t(lang, 'importOverwrite'), kind: 'primary' },
+            ],
+            check: others > 0 ? { label: t(lang, 'importSameForRest'), value: false } : undefined,
+          })
+          if (r.key == null) return // closed: stop importing
+          choice = r.key
+          if (r.checked) forRest = choice
+        }
+      }
+      if (choice === 'overwrite' && same) await overwriteCloudCard(same.id, entry)
+      else if (choice === 'new') await uploadCardFile(entry)
+    }
+    if (bad.length > 0)
+      await alertDialog({ title: t(lang, 'importFailed'), body: <p>{bad.join('、')}</p>, ok: t(lang, 'ok') })
+  }
+
+  // batch mode
+  const pickedCards = shown.filter((c) => picked.has(c.id))
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const next = new Set(p)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const batchSpecs = async (add: boolean) => {
+    const spec = spaceSpecs.find((s) => s.id === batchSpec)
+    if (!spec) return
+    // only cards of the specialization's space can be in it; cards already
+    // in it (or not, when taking out) are left alone
+    const changes = pickedCards
+      .filter((c) => sameSpace(spec, c) && specsOf(c).includes(spec.id) !== add)
+      .map((c) => ({
+        cardId: c.id,
+        specIds: add ? [...specsOf(c), spec.id] : specsOf(c).filter((x) => x !== spec.id),
+      }))
+    if (changes.length > 0 && (await setManyCardSpecs(changes)))
+      showToast(
+        t(lang, add ? 'batchSpecAdded' : 'batchSpecRemoved')
+          .replace('{count}', String(changes.length))
+          .replace('{spec}', spec.name || `#${spec.id}`),
+        'ok',
+      )
+  }
+  const batchExport = async () => {
+    for (const c of pickedCards) {
+      await exportCloudCard(c.id)
+      // browsers drop downloads that come too fast
+      await new Promise((r) => setTimeout(r, 400))
+    }
+  }
+  const batchDelete = async () => {
+    const deletable = pickedCards.filter((c) => canManage(c, account, teams))
+    if (deletable.length === 0) return
+    const skipped = pickedCards.length - deletable.length
+    const ok = await confirmDialog({
+      title: t(lang, 'batchDeleteTitle').replace('{count}', String(deletable.length)),
+      body: (
+        <>
+          <p className="library-batch-names">{deletable.map((c) => c.name).join('、')}</p>
+          {skipped > 0 && <p>{t(lang, 'batchDeleteSkipped').replace('{count}', String(skipped))}</p>}
+          {inSpecsWarning(deletable)}
+        </>
+      ),
+      confirm: t(lang, 'delete'),
+      cancel: t(lang, 'cancel'),
+      danger: true,
+    })
+    if (!ok) return
+    setViewing(null)
+    await removeCloudCards(deletable.map((c) => c.id))
+    setPicked(new Set())
   }
 
   return (
@@ -311,6 +478,9 @@ function OnlineLibrary() {
         <span className="library-count">
           {shown.length} {t(lang, 'cardsUnit')}
         </span>
+        <button className={`library-button ${selecting ? 'active' : ''}`} onClick={() => setSelecting(!selecting)}>
+          {selecting ? t(lang, 'batchDone') : t(lang, 'batchSelect')}
+        </button>
         <button className="library-button" disabled={cloudBusy} onClick={() => importInput.current?.click()}>
           {t(lang, 'importJson')}
         </button>
@@ -323,14 +493,7 @@ function OnlineLibrary() {
           onChange={async (e) => {
             const files = [...(e.target.files ?? [])]
             e.target.value = ''
-            const bad: string[] = []
-            for (const f of files) {
-              const entry = parseSavedCardFile(await f.text())
-              if (entry) await uploadCardFile(entry)
-              else bad.push(f.name)
-            }
-            if (bad.length > 0)
-              await alertDialog({ title: t(lang, 'importFailed'), body: <p>{bad.join('、')}</p>, ok: t(lang, 'ok') })
+            await importFiles(files)
           }}
         />
         <button
@@ -398,7 +561,9 @@ function OnlineLibrary() {
                 linked={cloudLinked?.id === c.id}
                 busy={cloudBusy}
                 canDelete={canManage(c, account, teams)}
-                onOpen={() => setViewing(c)}
+                selecting={selecting}
+                picked={picked.has(c.id)}
+                onOpen={() => (selecting ? toggle(c.id) : setViewing(c))}
                 onExport={() => void exportCloudCard(c.id)}
                 onDelete={() => void remove(c)}
               />
@@ -406,6 +571,61 @@ function OnlineLibrary() {
           </div>
         </div>
       ))}
+
+      {selecting && (
+        <div className="library-batch-bar">
+          <span className="library-batch-count">{t(lang, 'batchPicked').replace('{count}', String(pickedCards.length))}</span>
+          <button className="library-button" onClick={() => setPicked(new Set(shown.map((c) => c.id)))}>
+            {t(lang, 'batchAll')}
+          </button>
+          <button className="library-button" disabled={pickedCards.length === 0} onClick={() => setPicked(new Set())}>
+            {t(lang, 'batchNone')}
+          </button>
+          <span className="library-batch-sep" />
+          {spaceSpecs.length > 0 && (
+            <>
+              <select
+                className="library-sort"
+                aria-label={t(lang, 'cardSpecsTitle')}
+                value={batchSpec}
+                onChange={(e) => setBatchSpec(e.target.value === '' ? '' : Number(e.target.value))}
+              >
+                <option value="">{t(lang, 'batchPickSpec')}</option>
+                {spaceSpecs.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name || `#${s.id}`}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="library-button"
+                disabled={batchSpec === '' || pickedCards.length === 0 || specBusy}
+                onClick={() => void batchSpecs(true)}
+              >
+                {t(lang, 'batchSpecAdd')}
+              </button>
+              <button
+                className="library-button"
+                disabled={batchSpec === '' || pickedCards.length === 0 || specBusy}
+                onClick={() => void batchSpecs(false)}
+              >
+                {t(lang, 'batchSpecRemove')}
+              </button>
+              <span className="library-batch-sep" />
+            </>
+          )}
+          <button className="library-button" disabled={pickedCards.length === 0} onClick={() => void batchExport()}>
+            {t(lang, 'exportJson')}
+          </button>
+          <button
+            className="library-button danger"
+            disabled={cloudBusy || !pickedCards.some((c) => canManage(c, account, teams))}
+            onClick={() => void batchDelete()}
+          >
+            {t(lang, 'delete')}
+          </button>
+        </div>
+      )}
 
       {viewing && (
         <CardPreview
@@ -469,6 +689,8 @@ function OnlineTile(props: {
   linked: boolean
   busy: boolean
   canDelete: boolean
+  selecting: boolean
+  picked: boolean
   onOpen(): void
   onExport(): void
   onDelete(): void
@@ -496,11 +718,18 @@ function OnlineTile(props: {
   }, [picking])
 
   return (
-    <div className={`library-tile ${props.linked ? 'linked' : ''}`}>
-      <button className="library-tile-main" title={t(lang, 'openCard')} onClick={props.onOpen}>
+    <div className={`library-tile ${props.linked ? 'linked' : ''} ${props.picked ? 'picked' : ''}`}>
+      <button
+        className="library-tile-main"
+        title={props.selecting ? undefined : t(lang, 'openCard')}
+        aria-pressed={props.selecting ? props.picked : undefined}
+        onClick={props.onOpen}
+      >
         <span className="library-thumb">
           {thumb ? <img src={thumb} alt="" loading="lazy" /> : <span className="library-thumb-empty" />}
           {cost != null && <span className="library-cost">{cost}</span>}
+          {/* after the picture, which the styles find as the first child */}
+          {props.selecting && <span className={`library-pick ${props.picked ? 'on' : ''}`}>{props.picked ? '✓' : ''}</span>}
         </span>
         <span className="library-tile-name">{c.name}</span>
       </button>
@@ -515,8 +744,16 @@ function OnlineTile(props: {
         </div>
       )}
       <div className="library-tile-foot">
-        <span className="library-tile-meta" title={c.editor && c.editor !== c.author ? `${t(lang, 'lastSavedBy')} ${c.editor}` : undefined}>
-          {c.author || '—'} · {new Date(c.updated_at).toLocaleDateString()}
+        <span
+          className="library-tile-meta"
+          title={[
+            `${new Date(c.updated_at).toLocaleString()} · v${c.version}`,
+            c.editor && c.editor !== c.author ? `${t(lang, 'lastSavedBy')} ${c.editor}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n')}
+        >
+          {c.author || '—'} · {shortTime(c.updated_at)}
         </span>
         <div className="library-tile-actions" ref={pickRef}>
           {choices.length > 0 && (

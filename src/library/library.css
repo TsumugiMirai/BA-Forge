@@ -255,3 +255,44 @@
   .library-spec-pop { width: min(250px, calc(100vw - 40px)); }
   .library-tabs button { font-size: 13px; padding: 8px 10px; }
 }
+
+/* batch mode (pick tiles, act on them from the bar at the bottom) */
+.library-button.active { border-color: #e8b23a; color: #e8b23a; }
+.library-button.danger:not(:disabled) { color: #ff7b6b; }
+.library-tile.picked { border-color: #e8b23a; background: #221d10; }
+.library-pick {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #56637a;
+  border-radius: 3px;
+  background: rgba(16, 21, 26, 0.85);
+  color: #10151a;
+  font-size: 13px;
+  font-weight: 700;
+}
+.library-pick.on { background: #e8b23a; border-color: #e8b23a; }
+.library-batch-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1b2128;
+  border: 1px solid #e8b23a;
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.library-batch-count { font-size: 12px; font-weight: 700; color: #e8b23a; margin-right: 4px; }
+.library-batch-sep { width: 1px; height: 20px; background: #2a323c; }
+.library-batch-names { max-height: 140px; overflow-y: auto; font-size: 12px; color: #c9d3dd; }
+.library-warn { color: #ffb36b; font-size: 12px; }
+.library-warn strong { color: #ff7b6b; }
