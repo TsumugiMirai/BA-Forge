@@ -458,7 +458,7 @@ export function SpecsPage() {
           specName={value.name}
           selected={value.units}
           initialCategory={picker}
-          replacing={replacing ? (groupUnits(db, cardsById, [replacing], lang)[0]?.[1][0]?.name ?? '') : null}
+          replacing={replacing ? resolveRef(db, cardsById, replacing, lang).name : null}
           onToggle={(ref) => {
             if (replacing) {
               // in the old one's place; one already in the list just leaves it
