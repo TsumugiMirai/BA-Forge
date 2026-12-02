@@ -15,6 +15,7 @@ import { CardPreview } from '../ui/CardPreview'
 import { SpaceSwitch } from '../ui/SpaceSwitch'
 import { confirmDialog, openDialog } from '../ui/dialogs'
 import { showToast } from '../ui/ToastHost'
+import { exportNodePng } from '../export/exportPng'
 import { normalizeSearch } from '../armory/search'
 import { t, type UiStringKey } from '../ui/i18n'
 import '../armory/armory.css'
@@ -28,6 +29,8 @@ const ICON_MAX = 256
 const CATEGORIES = [0, 1, 2, 3, 5, 6]
 /** pseudo-category for units whose template is unknown (deleted cards) */
 const OTHER = -1
+/** a game specialization's points over all categories (every stock one) */
+const SPEC_BUDGET = 5000
 
 /** Read an image file as a square-bounded WebP data URL (≤256 px a side). */
 async function readIcon(file: File): Promise<string> {
@@ -171,6 +174,8 @@ export function SpecsPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [saving, setSaving] = useState(false)
   const [picker, setPicker] = useState<number | null | undefined>(undefined)
+  // the unit the picker swaps for the one picked (keeping its place)
+  const [replacing, setReplacing] = useState<SpecUnitRef | null>(null)
   const [viewing, setViewing] = useState<SpecUnitRef | null>(null)
   const [editingInfo, setEditingInfo] = useState(false)
   const me = account?.username ?? null
@@ -433,7 +438,14 @@ export function SpecsPage() {
             onRevert={revert}
             onDelete={() => void remove()}
             onMove={(team) => void move(team)}
-            onAddUnits={(category) => setPicker(category)}
+            onAddUnits={(category) => {
+              setReplacing(null)
+              setPicker(category)
+            }}
+            onReplaceUnit={(ref, category) => {
+              setReplacing(ref)
+              setPicker(category)
+            }}
             onOpenUnit={(ref) => setViewing(ref)}
           />
         )}
@@ -446,11 +458,26 @@ export function SpecsPage() {
           specName={value.name}
           selected={value.units}
           initialCategory={picker}
+          replacing={replacing ? resolveRef(db, cardsById, replacing, lang).name : null}
           onToggle={(ref) => {
+            if (replacing) {
+              // in the old one's place; one already in the list just leaves it
+              const has = value.units.some((u) => sameRef(u, ref))
+              const units = has
+                ? value.units.filter((u) => !sameRef(u, replacing))
+                : value.units.map((u) => (sameRef(u, replacing) ? ref : u))
+              edit({ ...value, units })
+              setReplacing(null)
+              setPicker(undefined)
+              return
+            }
             const has = value.units.some((u) => sameRef(u, ref))
             edit({ ...value, units: has ? value.units.filter((u) => !sameRef(u, ref)) : [...value.units, ref] })
           }}
-          onClose={() => setPicker(undefined)}
+          onClose={() => {
+            setReplacing(null)
+            setPicker(undefined)
+          }}
         />
       )}
       {viewing && (
@@ -485,6 +512,7 @@ function SpecDeck(props: {
   onDelete(): void
   onMove(team: number | null): void
   onAddUnits(category: number | null): void
+  onReplaceUnit(ref: SpecUnitRef, category: number | null): void
   onOpenUnit(ref: SpecUnitRef): void
 }) {
   const { row, value, dirty, saving, notice, db, cardsById, onChange } = props
@@ -495,6 +523,19 @@ function SpecDeck(props: {
   const groups = useMemo(() => groupUnits(db, cardsById, value.units, lang), [value.units, db, cardsById, lang])
   const joinable = memberTeams(teams)
   const ownerIsMe = row.created_by === account?.username
+  const unitCount = groups.reduce((n, [, list]) => n + list.length, 0)
+  const budget = Object.values(value.points).reduce((n, p) => n + (Number(p) || 0), 0)
+  const [exporting, setExporting] = useState(false)
+  const exportPng = async () => {
+    setExporting(true)
+    try {
+      await exportNodePng('spec-deck-export', value.name || `spec-${row.id}`, 'specialization')
+    } catch (e) {
+      showToast(`${t(lang, 'exportFailed')}: ${e instanceof Error ? e.message : String(e)}`, 'error')
+    } finally {
+      setExporting(false)
+    }
+  }
 
   // drag to reorder: units move only within their own category row; the
   // order is the order of `units`, so it is saved with the specialization
@@ -515,7 +556,7 @@ function SpecDeck(props: {
   }
 
   return (
-    <div className="spec-deck">
+    <div className="spec-deck" id="spec-deck-export">
       <div className="spec-deck-head">
         <button
           className="spec-deck-emblem"
@@ -588,6 +629,18 @@ function SpecDeck(props: {
           ) : (
             value.description && <p className="spec-deck-desc">{value.description}</p>
           )}
+          <div className="spec-deck-summary">
+            <span>{t(lang, 'specUnitCount').replace('{count}', String(unitCount))}</span>
+            <span
+              className={budget > 0 && budget !== SPEC_BUDGET ? 'off' : ''}
+              title={t(lang, 'specBudgetHint').replace('{budget}', String(SPEC_BUDGET))}
+            >
+              {t(lang, 'specBudget').replace('{points}', String(budget))}
+              {budget > 0 && budget !== SPEC_BUDGET && (
+                <> ({budget > SPEC_BUDGET ? '+' : ''}{budget - SPEC_BUDGET})</>
+              )}
+            </span>
+          </div>
         </div>
         <div className="spec-deck-actions">
           {props.editingInfo && (
@@ -607,6 +660,9 @@ function SpecDeck(props: {
               )}
             </>
           )}
+          <button className="spec-button" disabled={exporting} title={t(lang, 'exportSpecPngHint')} onClick={() => void exportPng()}>
+            {exporting ? t(lang, 'cloudWorking') : t(lang, 'exportSpecPng')}
+          </button>
           <button className={`spec-button ${props.editingInfo ? 'active' : ''}`} onClick={() => props.onEditInfo(!props.editingInfo)}>
             {props.editingInfo ? t(lang, 'done') : t(lang, 'editSpecInfo')}
           </button>
@@ -642,7 +698,10 @@ function SpecDeck(props: {
         {groups.map(([cat, units]) => (
           <div key={cat} className="spec-cat">
             <div className="spec-cat-side">
-              <span className="spec-cat-title">{categoryName(db, lang, cat)}</span>
+              <span className="spec-cat-title">
+                {categoryName(db, lang, cat)}
+                <span className="spec-cat-count">{units.length}</span>
+              </span>
               {cat !== OTHER && (
                 <input
                   className="spec-cat-cap"
@@ -723,7 +782,6 @@ function SpecDeck(props: {
                       )}
                       <span className="armory-tile-name">{u.name}</span>
                     </button>
-                    {u.custom && !u.missing && <span className="spec-unit-mark" title={t(lang, 'customCard')} />}
                     {/* on touch screens, where dragging does not work: move left / right */}
                     <span className="spec-unit-order">
                       <button
@@ -743,6 +801,14 @@ function SpecDeck(props: {
                         ›
                       </button>
                     </span>
+                    <button
+                      className="spec-unit-replace"
+                      title={t(lang, 'replaceUnit')}
+                      aria-label={t(lang, 'replaceUnit')}
+                      onClick={() => props.onReplaceUnit(u.ref, cat === OTHER ? null : cat)}
+                    >
+                      ⇄
+                    </button>
                     <button
                       className="spec-unit-remove"
                       title={t(lang, 'remove')}
@@ -775,6 +841,8 @@ function AddUnitsDialog(props: {
   specName: string
   selected: SpecUnitRef[]
   initialCategory: number | null
+  /** the name of the unit a pick replaces (null: picks add and remove) */
+  replacing: string | null
   onToggle(ref: SpecUnitRef): void
   onClose(): void
 }) {
@@ -822,7 +890,9 @@ function AddUnitsDialog(props: {
       <div className="add-units-dialog" onClick={(e) => e.stopPropagation()}>
         <div className="add-units-head">
           <h3>
-            {t(lang, 'addUnits')} · {props.specName}
+            {props.replacing != null
+              ? t(lang, 'replaceUnitTitle').replace('{name}', props.replacing)
+              : `${t(lang, 'addUnits')} · ${props.specName}`}
           </h3>
           <button className="spec-button primary" onClick={props.onClose}>
             {t(lang, 'done')}
