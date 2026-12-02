@@ -277,6 +277,7 @@ const STRINGS = {
   specName: { eng: 'Name', chi: '名称' },
   specDescription: { eng: 'Description', chi: '介绍' },
   changeIcon: { eng: 'Change emblem…', chi: '更换徽章…' },
+  viewEmblem: { eng: 'View the emblem', chi: '查看徽章大图' },
   removeIcon: { eng: 'Remove emblem', chi: '清除徽章' },
   addUnits: { eng: '+ Add units', chi: '+ 添加单位' },
   revertChanges: { eng: 'Undo changes', chi: '撤销修改' },
