@@ -404,6 +404,7 @@ const CONTROL_LABEL: Record<BaseGroup, UiStringKey> = {
   stats: 'modControlStats',
   abilities: 'modControlAbilities',
   portrait: 'modControlPortrait',
+  icon: 'modControlIcon',
 }
 
 /** a card picked in the import dialog ("cloud:<id>" or "local:<id>") */

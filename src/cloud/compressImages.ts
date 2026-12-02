@@ -5,6 +5,11 @@
 
 const MIN_CHARS = 150_000
 const WEBP_QUALITY = 0.9
+// Arsenal silhouettes (`icon`, 416×216) are small, but every library and
+// specialization listing downloads them all: from this size they are
+// re-encoded too (a white silhouette PNG of ~18k characters becomes ~9k; the
+// alpha channel stays lossless, so the edges stay clean)
+const ICON_MIN_CHARS = 12_000
 
 async function toWebp(dataUrl: string): Promise<string> {
   try {
@@ -24,18 +29,24 @@ async function toWebp(dataUrl: string): Promise<string> {
   }
 }
 
-function shouldCompress(s: string): boolean {
-  return s.length >= MIN_CHARS && /^data:image\/(png|jpeg|jpg|bmp);/i.test(s)
+function shouldCompress(s: string, min: number): boolean {
+  return s.length >= min && /^data:image\/(png|jpeg|jpg|bmp);/i.test(s)
 }
 
-/** Deep copy of `value` with large embedded raster images re-encoded. */
-export async function compressCardImages<T>(value: T): Promise<T> {
-  if (typeof value === 'string') return (shouldCompress(value) ? await toWebp(value) : value) as T
+/** Deep copy of `value` with large embedded raster images re-encoded
+ *  (`key`: the property the value is under; icons go from a smaller size). */
+export async function compressCardImages<T>(value: T, key = ''): Promise<T> {
+  if (typeof value === 'string') {
+    const icon = key === 'icon'
+    return (shouldCompress(value, icon ? ICON_MIN_CHARS : MIN_CHARS)
+      ? await toWebp(value)
+      : value) as T
+  }
   if (Array.isArray(value)) return (await Promise.all(value.map((v) => compressCardImages(v)))) as T
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(value as Record<string, unknown>))
-      out[k] = await compressCardImages(v)
+      out[k] = await compressCardImages(v, k)
     return out as T
   }
   return value

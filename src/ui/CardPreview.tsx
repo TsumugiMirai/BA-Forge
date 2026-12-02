@@ -15,6 +15,10 @@ import { CardView } from '../card/cardContext'
 import { cardModSlots } from '../maker/ModsEditor'
 import { ScaledCard } from './ScaledCard'
 import { ModificationsPanel } from './ModificationsPanel'
+import { ArsenalTile } from './ArsenalTile'
+import type { PickerItem } from './PickerDialog'
+import { PickerDialog } from './PickerDialog'
+import { assetSrc, thumbnailUrl } from '../assets'
 import { t } from './i18n'
 
 /**
@@ -52,6 +56,10 @@ export function CardPreview({
   const [selection, setSelection] = useState<VariantSelection>({})
   const [loaded, setLoaded] = useState<{ card: CardModel; selection: VariantSelection } | null>(null)
   const [failed, setFailed] = useState(false)
+  // a second card shown beside this one, to compare numbers
+  const [comparing, setComparing] = useState<SpecUnitRef | null>(null)
+  const [picking, setPicking] = useState(false)
+  const other = useLoadedCard(comparing)
 
   useEffect(() => {
     setSelection({})
@@ -116,7 +124,8 @@ export function CardPreview({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('.dialog-overlay')) return
+      // a dialog on top (the compare picker…) handles its own keys
+      if (document.querySelector('.dialog-overlay') || document.querySelectorAll('.crop-overlay').length > 1) return
       if (e.key === 'Escape') {
         onClose()
         return
@@ -178,6 +187,15 @@ export function CardPreview({
           )}
           <span className="card-viewer-spacer" />
           {actions}
+          {comparing ? (
+            <button className="active" title={t(lang, 'compareStop')} onClick={() => setComparing(null)}>
+              {t(lang, 'compare')} ×
+            </button>
+          ) : (
+            <button disabled={!card} title={t(lang, 'compareHint')} onClick={() => setPicking(true)}>
+              {t(lang, 'compare')}
+            </button>
+          )}
           <button className="primary" disabled={!card} onClick={edit}>
             {t(lang, 'edit')}
           </button>
@@ -193,11 +211,22 @@ export function CardPreview({
                   <UnitCard card={card} />
                 </CardView>
               </ScaledCard>
-              {slots.length > 0 && (
-                <div className="card-viewer-side">
-                  <ModificationsPanel slots={slots} onSelect={pick} />
-                </div>
-              )}
+              {comparing &&
+                (other.card ? (
+                  <ScaledCard className="card-viewer-card compare" zoom="both" max={1.5}>
+                    <CardView value={{ readOnly: true, compact, colors: other.card.textColors ?? {} }}>
+                      <UnitCard card={other.card} />
+                    </CardView>
+                  </ScaledCard>
+                ) : (
+                  <div className={`card-viewer-card compare compare-wait ${other.failed ? 'saved-error' : 'saved-hint'}`}>
+                    {t(lang, other.failed ? 'cloudMissing' : 'cloudLoading')}
+                  </div>
+                ))}
+              <div className="card-viewer-side">
+                <ArsenalTile card={card} />
+                {slots.length > 0 && <ModificationsPanel slots={slots} onSelect={pick} />}
+              </div>
             </>
           ) : failed ? (
             <div className="saved-error">{t(lang, 'cloudMissing')}</div>
@@ -206,6 +235,85 @@ export function CardPreview({
           )}
         </div>
       </div>
+      {picking && (
+        <ComparePicker
+          onPick={(ref) => {
+            setPicking(false)
+            setComparing(ref)
+          }}
+          onCancel={() => setPicking(false)}
+        />
+      )}
     </div>
+  )
+}
+
+/** a library card (loaded from the server) or a game unit, for comparing */
+function useLoadedCard(ref: SpecUnitRef | null): { card: CardModel | null; failed: boolean } {
+  const db = useAppStore((s) => s.db)!
+  const [state, setState] = useState<{ card: CardModel | null; failed: boolean }>({ card: null, failed: false })
+  useEffect(() => {
+    setState({ card: null, failed: false })
+    if (!ref) return
+    if (ref.source === 'unit') {
+      setState(db.units.has(ref.id) ? { card: resolveCard(db, ref.id, {}), failed: false } : { card: null, failed: true })
+      return
+    }
+    let live = true
+    getCloudCard(ref.id)
+      .then((row) => {
+        const entry = row ? parseSavedCardFile(JSON.stringify(row.data)) : null
+        if (live) setState(entry ? { card: upgradeCard(db, entry.card), failed: false } : { card: null, failed: true })
+      })
+      .catch(() => live && setState({ card: null, failed: true }))
+    return () => {
+      live = false
+    }
+  }, [ref, db])
+  return state
+}
+
+/** pick the card to compare with: an online library card or a game unit */
+function ComparePicker({ onPick, onCancel }: { onPick(ref: SpecUnitRef): void; onCancel(): void }) {
+  const db = useAppStore((s) => s.db)!
+  const lang = useAppStore((s) => s.lang)
+  const cloudCards = useAppStore((s) => s.cloudCards)
+  const items = useMemo<PickerItem[]>(
+    () => [
+      ...cloudCards.map((c) => {
+        const unit = c.unit_id != null ? db.units.get(c.unit_id) : undefined
+        return {
+          key: `card:${c.id}`,
+          label: c.name,
+          sub: c.cost ?? undefined,
+          url: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+          group: 'cards',
+        }
+      }),
+      ...db.armoryUnits().map((u) => ({
+        key: `unit:${u.Id}`,
+        label: u.HUDName ?? u.Name ?? `#${u.Id}`,
+        sub: String(u.Cost ?? ''),
+        url: thumbnailUrl(u.ThumbnailFileName),
+        group: 'units',
+        search: db.unitSearchText(u.Id),
+      })),
+    ],
+    [cloudCards, db],
+  )
+  return (
+    <PickerDialog
+      title={t(lang, 'compareWith')}
+      items={items}
+      groups={[
+        { key: 'cards', label: t(lang, 'cloudTitle') },
+        { key: 'units', label: t(lang, 'navUnits') },
+      ]}
+      onPick={(key) => {
+        const id = key.slice(key.indexOf(':') + 1)
+        onPick(key.startsWith('card:') ? { source: 'card', id } : { source: 'unit', id: Number(id) })
+      }}
+      onCancel={onCancel}
+    />
   )
 }
