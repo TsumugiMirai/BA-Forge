@@ -259,6 +259,7 @@ const STRINGS = {
   compareOther: { eng: 'Compared', chi: '对比' },
   compareChange: { eng: 'Change…', chi: '换一张' },
   compareSource: { eng: 'From', chi: '来源' },
+  compareNation: { eng: 'Nation', chi: '阵营' },
   compareSpec: { eng: 'Specialization', chi: '专精' },
   compareCategory: { eng: 'Category', chi: '分类' },
   compareCost: { eng: 'Cost', chi: '价格' },

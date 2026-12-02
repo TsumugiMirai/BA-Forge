@@ -21,7 +21,7 @@ import { cardCategory } from '../cloud/cloudCards'
 import { specsByCard } from '../cloud/specs'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import { normalizeSearch } from '../armory/search'
-import { assetSrc, thumbnailUrl } from '../assets'
+import { assetSrc, flagUrl, thumbnailUrl } from '../assets'
 import { t } from './i18n'
 
 /**
@@ -397,6 +397,9 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
   const [source, setSource] = useState<CompareSource>('units')
   // a game specialization id (units) or a custom one (cards); null = all
   const [spec, setSpec] = useState<number | null>(null)
+  // a nation: a game country id (units) or a custom specialization's
+  // nation text (cards); null = all
+  const [nation, setNation] = useState<number | string | null>(null)
   const [category, setCategory] = useState<number | null>(props.category)
   const [query, setQuery] = useState('')
 
@@ -413,10 +416,29 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
 
   const gameSpecs = useMemo(() => db.armorySpecs(null), [db])
   const cardSpecs = useMemo(() => specsByCard(customSpecs), [customSpecs])
+  const nations: { key: number | string; label: string; flag: string | null }[] =
+    source === 'units'
+      ? db.armoryCountries().map((c) => ({
+          key: c.Id,
+          label: db.locOr(`nation_${c.Name.toLowerCase()}`, c.UIName || c.Name),
+          flag: flagUrl(c.FlagFileName),
+        }))
+      : [...new Set((customSpecs ?? []).map((s) => (s.faction ?? '').trim()).filter(Boolean))].map((f) => ({
+          key: f,
+          label: f,
+          flag: null,
+        }))
   const specChoices =
     source === 'units'
-      ? gameSpecs.map((s) => ({ id: s.Id, label: db.locOr(s.UIName, s.Name ?? String(s.Id)) }))
-      : (customSpecs ?? []).map((s) => ({ id: s.id, label: s.name || `#${s.id}` }))
+      ? gameSpecs
+          .filter((s) => nation == null || s.CountryId === nation)
+          .map((s) => ({ id: s.Id, label: db.locOr(s.UIName, s.Name ?? String(s.Id)) }))
+      : (customSpecs ?? [])
+          .filter((s) => nation == null || (s.faction ?? '').trim() === nation)
+          .map((s) => ({ id: s.id, label: s.name || `#${s.id}` }))
+  // the specializations of the chosen nation (a unit or card in none of them
+  // is left out; game units also by their own country)
+  const nationSpecs = new Set(specChoices.map((s) => s.id))
 
   const items = useMemo(() => {
     if (source === 'units')
@@ -426,6 +448,7 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
         sub: String(u.Cost ?? ''),
         url: thumbnailUrl(u.ThumbnailFileName),
         category: u.CategoryType as number | null,
+        country: u.CountryId as number | null,
         specs: [...(db.unitSpecs.get(u.Id) ?? [])],
         search: db.unitSearchText(u.Id),
       }))
@@ -437,6 +460,7 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
         sub: c.cost ?? '',
         url: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
         category: cardCategory(c, unit?.CategoryType),
+        country: null as number | null,
         specs: cardSpecs.get(c.id.toLowerCase()) ?? [],
         search: `${c.author} ${unit?.HUDName ?? ''}`,
       }
@@ -444,7 +468,11 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
   }, [source, db, cloudCards, cardSpecs])
 
   const words = query.split(/\s+/).map(normalizeSearch).filter(Boolean)
-  const inSpec = items.filter((it) => spec == null || it.specs.includes(spec))
+  const inSpec = items.filter((it) => {
+    if (spec != null) return it.specs.includes(spec)
+    if (nation == null) return true
+    return source === 'units' ? it.country === nation : it.specs.some((id) => nationSpecs.has(id))
+  })
   const shown = inSpec
     .filter((it) => category == null || it.category === category)
     .filter((it) => {
@@ -479,6 +507,7 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
               className={source === k ? 'active' : ''}
               onClick={() => {
                 setSource(k)
+                setNation(null)
                 setSpec(null)
               }}
             >
@@ -486,6 +515,33 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
             </button>
           ))}
         </div>
+        {nations.length > 1 && (
+          <div className="picker-groups compare-filter">
+            <span className="compare-filter-label">{t(lang, 'compareNation')}</span>
+            <button
+              className={nation == null ? 'active' : ''}
+              onClick={() => {
+                setNation(null)
+                setSpec(null)
+              }}
+            >
+              {t(lang, 'filterAll')}
+            </button>
+            {nations.map((n) => (
+              <button
+                key={n.key}
+                className={nation === n.key ? 'active' : ''}
+                onClick={() => {
+                  setNation(nation === n.key ? null : n.key)
+                  setSpec(null)
+                }}
+              >
+                {n.flag && <img className="compare-flag" src={n.flag} alt="" />}
+                {n.label}
+              </button>
+            ))}
+          </div>
+        )}
         {specChoices.length > 0 && (
           <div className="picker-groups compare-filter">
             <span className="compare-filter-label">{t(lang, 'compareSpec')}</span>
