@@ -219,7 +219,7 @@ export function CardPreview({
                     </CardView>
                   </ScaledCard>
                 ) : (
-                  <div className={`card-viewer-card compare ${other.failed ? 'saved-error' : 'saved-hint'}`}>
+                  <div className={`card-viewer-card compare compare-wait ${other.failed ? 'saved-error' : 'saved-hint'}`}>
                     {t(lang, other.failed ? 'cloudMissing' : 'cloudLoading')}
                   </div>
                 ))}
