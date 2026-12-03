@@ -664,7 +664,7 @@ body {
 }
 
 /* a card scaled to its box (ui/ScaledCard) */
-.scaled-card { overflow: auto; }
+.scaled-card { overflow: auto; scrollbar-gutter: stable; }
 .scaled-card-sizer { margin: 0 auto; }
 .scaled-card-inner { width: max-content; transform-origin: top left; }
 
