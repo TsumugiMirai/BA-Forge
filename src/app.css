@@ -654,12 +654,17 @@ body {
 .card-viewer-side { flex: none; width: 280px; overflow-y: auto; }
 .card-viewer-side:empty { display: none; }
 @media (max-width: 760px) {
-  .card-viewer-body { flex-direction: column; overflow-y: auto; }
-  .card-viewer-side { width: auto; }
+  /* the card keeps its own height and the options below it scroll with the
+     page: sized to the space left over, the card shrank whenever an option
+     list opened, and the scrollbar coming and going made it rescale back
+     and forth (it flickered) */
+  .card-viewer-body { flex-direction: column; overflow-y: auto; scrollbar-gutter: stable; }
+  .card-viewer-body:not(.compare) > .card-viewer-card { flex: none; height: min(62dvh, 560px); }
+  .card-viewer-side { width: auto; overflow-y: visible; }
 }
 
 /* a card scaled to its box (ui/ScaledCard) */
-.scaled-card { overflow: auto; }
+.scaled-card { overflow: auto; scrollbar-gutter: stable; }
 .scaled-card-sizer { margin: 0 auto; }
 .scaled-card-inner { width: max-content; transform-origin: top left; }
 

@@ -50,7 +50,10 @@ export function ScaledCard({
     else {
       const byWidth = size.bw / size.w
       scale = zoom === 'both' && size.h > 0 ? Math.min(byWidth, size.bh / size.h) : byWidth
-      scale = Math.max(0.3, Math.min(max, scale))
+      // rounded down, so the scaled card never overflows its box by a
+      // fraction of a pixel (a scrollbar would appear, shrink the box and
+      // change the scale again: the card would flicker)
+      scale = Math.max(0.3, Math.min(max, Math.floor(scale * 1000) / 1000))
     }
   }
 
