@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../state/store'
 import { isOptionPicture } from '../assets'
 import type { VariantSelection } from '../data/resolve'
@@ -67,8 +67,28 @@ export function CardInfo({ deck, card, part, onChange, onRemove, onAdd, swaps }:
       onPick: (option) => pickOption(s.key, option),
     })
 
+  // the card may take the height its modifications leave
+  const info = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(0)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = info.current!
+      const { paddingTop, paddingBottom } = getComputedStyle(el)
+      let left = el.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)
+      const heads = el.querySelectorAll<HTMLElement>('.ba-options-title, .ba-option-head')
+      // (their frame and the gap above it)
+      if (heads.length > 0) left -= 8
+      for (const head of heads) left -= head.offsetHeight
+      setHeight(left)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(info.current!)
+    return () => ro.disconnect()
+  }, [rows.length])
+
   return (
-    <div className="ba-info">
+    <div className="ba-info" ref={info}>
       {/* in a small window this covers the sheet and its round buttons */}
       <div className="ba-info-bar">
         {onAdd ? (
@@ -98,7 +118,7 @@ export function CardInfo({ deck, card, part, onChange, onRemove, onAdd, swaps }:
         )}
       </div>
       <div className="ba-info-card">
-        <ScaledCard zoom="both" max={1.15}>
+        <ScaledCard zoom="both" maxHeight={height}>
           <CardView value={{ readOnly: true, compact, colors: {} }}>
             <UnitCard card={model} />
           </CardView>
@@ -111,18 +131,20 @@ export function CardInfo({ deck, card, part, onChange, onRemove, onAdd, swaps }:
             onClick={() => setCompact(!compact)}
           >
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <rect x="2" y="6" width="20" height="12" rx="6" fill="none" stroke="currentColor" strokeWidth="2" />
-              <circle cx={compact ? 16 : 8} cy="12" r="4" fill="currentColor" />
+              <rect x="2" y="6" width="20" height="13" rx="6.5" fill="currentColor" />
+              <circle cx={compact ? 15.5 : 8.5} cy="12.5" r="5" className="knob" />
             </svg>
           </button>
         </div>
       </div>
-      <div className="ba-options">
-        <div className="ba-options-title">{g('ui_infocard_mod_options', 'Custom options')}</div>
-        {rows.map((r) => (
-          <OptionRow key={`${shown.unitId}:${r.key}`} row={r} open={open === r.key} onOpen={(on) => setOpen(on ? r.key : null)} />
-        ))}
-      </div>
+      {rows.length > 0 && (
+        <div className="ba-options">
+          <div className="ba-options-title">{g('ui_infocard_mod_options', 'Custom options')}</div>
+          {rows.map((r) => (
+            <OptionRow key={`${shown.unitId}:${r.key}`} row={r} open={open === r.key} onOpen={(on) => setOpen(on ? r.key : null)} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }
