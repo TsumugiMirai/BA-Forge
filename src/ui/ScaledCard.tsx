@@ -13,12 +13,15 @@ export type CardZoom = 'width' | 'both' | number
 export function ScaledCard({
   zoom,
   max = 1.6,
+  maxHeight,
   className,
   children,
 }: {
   zoom: CardZoom
   /** largest scale a fitting zoom may reach */
   max?: number
+  /** with 'both': the height to fit into, for a box as tall as its card */
+  maxHeight?: number
   className?: string
   children: ReactNode
 }) {
@@ -49,7 +52,7 @@ export function ScaledCard({
     if (typeof zoom === 'number') scale = zoom
     else {
       const byWidth = size.bw / size.w
-      scale = zoom === 'both' && size.h > 0 ? Math.min(byWidth, size.bh / size.h) : byWidth
+      scale = zoom === 'both' && size.h > 0 ? Math.min(byWidth, (maxHeight ?? size.bh) / size.h) : byWidth
       // rounded down, so the scaled card never overflows its box by a
       // fraction of a pixel (a scrollbar would appear, shrink the box and
       // change the scale again: the card would flicker)

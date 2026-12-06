@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useAppStore } from '../state/store'
 import type { BaseGroup, CardModel, CardModSlot } from '../card/model'
 import { BASE_GROUPS, importOption, setSlotControls, untagRemovedModSlot } from '../card/model'
-import { assetSrc, iconUrl, thumbnailUrl, weaponIconUrl } from '../assets'
+import { assetSrc, iconUrl, isOptionPicture, optionPictureUrl, thumbnailUrl, weaponIconUrl } from '../assets'
 import { getCloudCard } from '../cloud/cloudCards'
 import { parseSavedCardFile } from '../state/savedCards'
 import { DEFAULT_SLOT_ICON, makeGameSlotsCustom } from '../data/gameMods'
@@ -18,10 +18,11 @@ import { t } from '../ui/i18n'
 import type { UiStringKey } from '../ui/i18n'
 
 /** A modification icon as stored on a card: "weapon:<sprite>",
- *  "icon:<sprite>" or an uploaded data URL. */
+ *  "option:<sprite>", "icon:<sprite>" or an uploaded data URL. */
 export function modIconUrl(ref: string | null | undefined): string | null {
   if (!ref) return null
   if (ref.startsWith('weapon:')) return weaponIconUrl(ref.slice(7))
+  if (ref.startsWith('option:')) return optionPictureUrl(ref.slice(7))
   if (ref.startsWith('icon:')) return iconUrl(ref.slice(5))
   return ref
 }
@@ -421,7 +422,7 @@ async function loadCardForImport(key: string): Promise<CardModel | null> {
 
 function IconButton({ src, wide, onClick }: { src: string | null; wide?: boolean; onClick(): void }) {
   return (
-    <button className={`mods-icon-btn ${wide ? 'wide' : ''}`} onClick={onClick}>
+    <button className={`mods-icon-btn ${wide ? 'wide' : ''} ${isOptionPicture(src) ? 'as-is' : ''}`} onClick={onClick}>
       {src ? <img src={src} alt="" /> : null}
     </button>
   )

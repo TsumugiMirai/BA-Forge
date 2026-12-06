@@ -6,8 +6,9 @@ import { isAdmin } from '../auth/auth'
 import type { UiStringKey } from './i18n'
 import { t } from './i18n'
 
-const PAGES: { page: 'units' | 'card' | 'library' | 'specs'; label: UiStringKey; needsLogin: boolean }[] = [
+const PAGES: { page: 'units' | 'decks' | 'card' | 'library' | 'specs'; label: UiStringKey; needsLogin: boolean }[] = [
   { page: 'units', label: 'navUnits', needsLogin: false },
+  { page: 'decks', label: 'navDecks', needsLogin: false },
   { page: 'card', label: 'navCards', needsLogin: false },
   { page: 'library', label: 'navLibrary', needsLogin: true },
   { page: 'specs', label: 'navSpecs', needsLogin: true },
@@ -24,7 +25,7 @@ function LockIcon() {
   )
 }
 
-/** Top bar: the four pages (arsenal, card maker, library, specializations),
+/** Top bar: the pages (arsenal, army builder, card maker, library, specializations),
  *  language, and the account (log in / sign up, or the account menu with
  *  settings and, for admins, account management). */
 export function AppHeader() {

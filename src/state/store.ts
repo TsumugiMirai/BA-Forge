@@ -53,14 +53,16 @@ export type Lang = 'eng' | 'chi'
 /** which page is showing: the arsenal, the card maker (unit card, or its
  *  kill-log editor), the card library (#library), the custom
  *  specializations (#specs) or the account management page (#admin) */
-export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'admin'
+export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'decks' | 'admin'
 /** the card maker's two workspaces */
 export type WorkView = 'card' | 'log'
 
 /** the page an address opens: …/BA-Forge/ is the arsenal, #maker the card
- *  maker (card or kill log), #library, #specs (formerly #china), #admin */
+ *  maker (card or kill log), #library, #specs (formerly #china), #decks
+ *  (#decks=… a shared battlegroup), #admin */
 export function viewFromHash(hash: string): View | null {
   if (hash === '#specs' || hash === '#china') return 'specs'
+  if (hash === '#decks' || hash.startsWith('#decks=')) return 'decks'
   if (hash === '#library') return 'library'
   if (hash === '#maker') return 'card'
   if (hash === '#admin') return 'admin'

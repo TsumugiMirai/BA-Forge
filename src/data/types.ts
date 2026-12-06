@@ -42,6 +42,8 @@ export interface CountryRow {
   Name: string
   UIName: string
   FlagFileName: string | null
+  /** points of a battlegroup */
+  MaxPoints: number
   Hidden: boolean
   ContentMembership: number
 }
@@ -299,14 +301,31 @@ export interface SpecializationRow {
   Name: string | null
   /** localization key, e.g. "ui_spec_usmc_name" */
   UIName: string | null
+  UIDescription: string | null
   Icon: string | null
+  Illustration: string | null
   ShowInHangar: boolean
+  /** card slots and points per category in the army builder */
+  ReconSlots: number
+  InfantrySlots: number
+  CombatSlots: number
+  SupportSlots: number
+  HelicoptersSlots: number
+  AirSlots: number
+  ReconPoints: number
+  InfantryPoints: number
+  CombatPoints: number
+  SupportPoints: number
+  HelicoptersPoints: number
+  AirPoints: number
 }
 /** a unit's slot in a specialization's arsenal */
 export interface SpecializationAvailabilityRow {
   Id: number
   SpecializationId: number
   UnitId: number
+  /** how many of it a battlegroup may take (higher experience: always 0) */
+  MaxAvailabilityXp0: number
 }
 /** a transport offered with an availability row (BTR, Humvee, Bradley…) */
 export interface TransportAvailabilityRow {

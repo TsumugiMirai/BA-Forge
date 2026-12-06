@@ -14,14 +14,25 @@
 }
 
 /* nations and their specializations */
+/* "all" | flags | specializations: a row per nation, the flags under each
+   other and the specializations in columns of one width, so both rows line up */
 .armory-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 18px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 6px;
   padding-right: 18px;
 }
-.armory-nation { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.armory-nation { display: contents; }
+.armory-specs {
+  --spec-width: 124px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--spec-width), 1fr));
+  gap: 4px;
+  max-width: calc(6 * (var(--spec-width) + 24px));
+}
+.armory-specs.eng { --spec-width: 146px; }
+.armory-filters .armory-all { height: auto; }
+.armory-specs .armory-spec { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
 .armory-all, .armory-flag, .armory-spec {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid #2a323c;
@@ -147,6 +158,7 @@
 }
 .armory-tile:hover { background: rgba(255, 255, 255, 0.05); }
 .armory-tile.active { background: rgba(232, 178, 58, 0.08); border-color: #e8b23a; }
+.armory-tile.active:focus-visible { outline: none; } /* its own frame is enough */
 .armory-tile-cost {
   position: absolute;
   top: 4px;
@@ -200,8 +212,9 @@
 @media (max-width: 760px) {
   .armory-page { display: block; position: relative; }
   .armory-main { height: 100%; padding: 8px 0 0 8px; }
-  .armory-filters { flex-wrap: nowrap; overflow-x: auto; gap: 6px 12px; padding: 0 8px 4px 0; scrollbar-width: thin; }
-  .armory-nation { flex-wrap: nowrap; }
+  .armory-filters { display: flex; overflow-x: auto; gap: 6px 12px; padding: 0 8px 4px 0; scrollbar-width: thin; }
+  .armory-nation, .armory-specs { display: flex; flex: none; gap: 4px; max-width: none; }
+  .armory-specs .armory-spec { padding: 0 9px; }
   .armory-all, .armory-flag, .armory-spec { height: 30px; padding: 0 9px; }
   .armory-search { margin: 8px 8px 6px 0; max-width: none; }
   .armory-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }

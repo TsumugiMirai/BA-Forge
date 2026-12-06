@@ -91,6 +91,12 @@ async function main() {
     await copyPngs(join(MOVED, 'Nations & Specs/Flags'), join(OUT, 'flags')),
   )
 
+  // Specialization emblems (the army builder's). The illustrations beside them
+  // (specs/illustrations/*.webp) and the modification options' pictures
+  // (options/, see src/data/optionIcons.ts) came straight from the game's
+  // asset bundles nations&specs and unitmodifications, the DLCs' included.
+  console.log('specs:', await copyPngs(join(MOVED, 'Nations & Specs/Specs'), join(OUT, 'specs')))
+
   // 4. Fonts (Inter statics)
   await mkdir(join(OUT, 'fonts'), { recursive: true })
   let fonts = 0

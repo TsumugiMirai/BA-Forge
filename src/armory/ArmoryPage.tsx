@@ -156,6 +156,7 @@ export function ArmoryPage() {
         <div className="armory-filters">
           <button
             className={`armory-all ${a.countryId == null && a.specId == null ? 'active' : ''}`}
+            style={{ gridRow: `1 / span ${countries.length}` }}
             onClick={() => a.set({ countryId: null, specId: null })}
           >
             {t(lang, 'allNations')}
@@ -173,15 +174,17 @@ export function ArmoryPage() {
                   db.locOr(`nation_${c.Name.toLowerCase()}`, c.UIName || c.Name)
                 )}
               </button>
-              {db.armorySpecs(c.Id).map((s) => (
-                <button
-                  key={s.Id}
-                  className={`armory-spec ${a.specId === s.Id ? 'active' : ''}`}
-                  onClick={() => a.set({ countryId: c.Id, specId: a.specId === s.Id ? null : s.Id })}
-                >
-                  {db.locOr(s.UIName, s.Name ?? String(s.Id))}
-                </button>
-              ))}
+              <div className={`armory-specs ${lang}`}>
+                {db.armorySpecs(c.Id).map((s) => (
+                  <button
+                    key={s.Id}
+                    className={`armory-spec ${a.specId === s.Id ? 'active' : ''}`}
+                    onClick={() => a.set({ countryId: c.Id, specId: a.specId === s.Id ? null : s.Id })}
+                  >
+                    {db.locOr(s.UIName, s.Name ?? String(s.Id))}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
         </div>

@@ -9,13 +9,21 @@ import { AuthDialog } from './auth/AuthForm'
 import { AccountDialog } from './auth/AccountDialog'
 import { DialogHost } from './ui/dialogs'
 import { ToastHost, showToast } from './ui/ToastHost'
+import { captureSharedDeck } from './decks/deckStore'
+import { ringsOnlyWhileTabbing } from './ui/focusRing'
 import { t } from './ui/i18n'
 import './app.css'
+
+ringsOnlyWhileTabbing()
+
+// a shared battlegroup's link: read before the address follows the page
+captureSharedDeck()
 
 // the pages besides the arsenal load when first opened
 const CardMaker = lazy(() => import('./maker/CardMaker').then((m) => ({ default: m.CardMaker })))
 const LibraryPage = lazy(() => import('./library/LibraryPage').then((m) => ({ default: m.LibraryPage })))
 const SpecsPage = lazy(() => import('./specs/SpecsPage').then((m) => ({ default: m.SpecsPage })))
+const DecksPage = lazy(() => import('./decks/DecksPage').then((m) => ({ default: m.DecksPage })))
 const AdminPage = lazy(() => import('./admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 /** the address of each page (the arsenal, the first page, has none) */
@@ -24,6 +32,7 @@ const VIEW_HASH: Partial<Record<View, string>> = {
   log: '#maker',
   library: '#library',
   specs: '#specs',
+  decks: '#decks',
   admin: '#admin',
 }
 
@@ -82,6 +91,7 @@ export default function App() {
   // the page, and back/forward switch pages.
   useEffect(() => {
     const fromAddress = () => {
+      captureSharedDeck()
       const page = viewFromHash(location.hash)
       if (page === 'card') setView(useAppStore.getState().workView)
       else if (page) setView(page)
@@ -118,6 +128,10 @@ export default function App() {
         ) : view === 'specs' ? (
           <main className="page page-full">
             <SpecsPage />
+          </main>
+        ) : view === 'decks' ? (
+          <main className="page">
+            <DecksPage />
           </main>
         ) : view === 'admin' ? (
           <main className="page page-full">
