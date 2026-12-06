@@ -1,38 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { flagUrl, portraitUrl } from '../assets'
-import type { GameDb } from '../data/db'
-import type { SpecializationRow } from '../data/types'
+import { flagUrl, specIllustrationUrl } from '../assets'
 import { t } from '../ui/i18n'
 import type { Deck } from './deckModel'
-import { DECK_CATEGORIES, newId, specName, specOffers, specPoints } from './deckModel'
+import { DECK_CATEGORIES, newId, specName, specPoints } from './deckModel'
 import { useDecks } from './deckStore'
 import { PencilIcon, PointBars, SpecIcon, freeName, useGameText } from './parts'
 
 /** the bars' full width, as in the game */
 const BAR_SCALE = 5000
-
-/** a unit standing for each specialization in its picture */
-const FACE: Record<number, string> = {
-  3: 'M1A1 FEP',
-  4: 'M1A2 SEP v3',
-  5: 'CH-47 Chinook',
-  6: 'Stryker MGS',
-  7: 'Ka-52 Alligator',
-  8: 'T-14 Armata',
-  9: 'BRDM-3',
-  10: 'Ka-29',
-  12: 'S-400 Triumph',
-  13: 'AH-6 Killer Egg',
-  15: 'T-72B3',
-  16: 'Leopard 2A8',
-}
-
-function specPicture(db: GameDb, spec: SpecializationRow): string | null {
-  const offers = specOffers(db, spec.Id)
-  const offer = offers.find((o) => o.unit.HUDName === FACE[spec.Id]) ?? offers[offers.length - 1]
-  return portraitUrl(offer?.unit.PortraitFileName ?? null)
-}
 
 /** The game's "new battlegroup" screen: a name, a nation and two of its
  *  specializations; beside it the pointed-at specialization and the points
@@ -136,7 +112,7 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
         </section>
 
         <section className="ba-frame ba-new-info">
-          <div className="ba-new-picture" style={{ backgroundImage: `url("${specPicture(db, shown) ?? ''}")` }} />
+          <div className="ba-new-picture" style={{ backgroundImage: `url("${specIllustrationUrl(shown.Illustration) ?? ''}")` }} />
           <div className="ba-new-title">
             <SpecIcon spec={shown} />
             {specName(db, shown)}

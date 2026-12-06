@@ -127,7 +127,7 @@ export interface DeckOffer {
 
 const offerCache = new WeakMap<GameDb, Map<number, DeckOffer[]>>()
 
-/** what a specialization offers, cheapest first */
+/** what a specialization offers */
 export function specOffers(db: GameDb, specId: number): DeckOffer[] {
   let bySpec = offerCache.get(db)
   if (!bySpec) {
@@ -147,16 +147,23 @@ export function specOffers(db: GameDb, specId: number): DeckOffer[] {
         unit,
         specId: r.SpecializationId,
         max: r.MaxAvailabilityXp0,
-        transports: [...(transports.get(r.Id) ?? [])].sort((a, b) => a.Cost - b.Cost),
+        transports: transports.get(r.Id) ?? [],
       }
       const list = bySpec.get(r.SpecializationId)
       if (list) list.push(offer)
       else bySpec.set(r.SpecializationId, [offer])
     }
-    for (const list of bySpec.values()) list.sort((a, b) => a.unit.Cost - b.unit.Cost || a.unit.Id - b.unit.Id)
     offerCache.set(db, bySpec)
   }
   return bySpec.get(specId) ?? []
+}
+
+/** what a battlegroup can take of a category, by name as in the game */
+export function categoryOffers(db: GameDb, deck: Pick<Deck, 'specs'>, cat: number): DeckOffer[] {
+  return deck.specs
+    .flatMap((id) => specOffers(db, id))
+    .filter((o) => o.unit.CategoryType === cat)
+    .sort((a, b) => (a.unit.HUDName ?? '').localeCompare(b.unit.HUDName ?? '', 'en', { numeric: true }))
 }
 
 export function offerOf(db: GameDb, deck: Pick<Deck, 'specs'>, unitId: number): DeckOffer | null {

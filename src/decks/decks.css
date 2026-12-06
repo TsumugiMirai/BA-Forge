@@ -169,9 +169,8 @@
   height: 230px;
   margin: 0 -30px;
   background-size: cover;
-  background-position: center 40%;
-  -webkit-mask-image: linear-gradient(#000 60%, transparent);
-  mask-image: linear-gradient(#000 60%, transparent);
+  /* (fades out at its bottom by itself) */
+  background-position: center bottom;
 }
 .ba-new-title { display: flex; align-items: center; gap: 14px; font-size: 18px; margin-top: -10px; }
 .ba-new-info p { font-size: 14px; line-height: 1.5; min-height: 84px; margin: 16px 0 14px; color: var(--ba-mint); }
@@ -186,7 +185,7 @@
 
 /* ── editor ───────────────────────────────────────────── */
 
-.ba-editor { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 28vw, 520px); }
+.ba-editor { --slot: clamp(70px, 9.4vh, 98px); --card: clamp(92px, 6.6vw, 124px); height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(390px, 28vw, 520px); }
 .ba-sheet-scroll { min-width: 0; overflow: auto; display: flex; flex-direction: column; scrollbar-width: thin; scrollbar-color: #6b716b transparent; }
 .ba-crumbs { flex: none; padding: 14px 40px 0; font-size: 18px; }
 .ba-crumbs button { display: flex; align-items: center; gap: 14px; }
@@ -215,10 +214,14 @@
 .ba-head-actions button:disabled { color: #767c76; border-bottom-color: #565b56 !important; }
 .ba-head-actions button.lit { color: var(--ba-green); border-bottom-color: var(--ba-green) !important; }
 
-.ba-rows { --slot: clamp(70px, 9.4vh, 98px); flex: 1 0 auto; display: flex; flex-direction: column; }
+.ba-rows { flex: 1 0 auto; display: flex; flex-direction: column; }
 .ba-row { flex: 1 0 auto; display: grid; grid-template-columns: 136px minmax(0, 1fr); align-items: center; padding: 10px 30px 10px 40px; max-height: 150px; box-sizing: border-box; }
 .ba-row:nth-child(even) { background: linear-gradient(90deg, transparent, rgba(184, 204, 190, 0.17) 10%, rgba(184, 204, 190, 0.15) 60%, transparent); }
-.ba-row-label { display: flex; flex-direction: column; gap: 3px; }
+.ba-row-label { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
+button.ba-row-label:hover b { color: #fff; }
+.ba-row-label .ba-back { position: absolute; left: -20px; top: calc(50% - 6px); }
+/* the warning beside a category over its points by more than it may */
+.ba-over { display: inline-block; width: 14px; height: 13px; margin-left: 14px; background: var(--ba-red); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .ba-row-label b { font-size: 21px; letter-spacing: 0.04em; }
 .ba-row-label span { font-size: 18px; letter-spacing: 0.04em; color: #d3dad3; font-variant-numeric: tabular-nums; }
 .ba-row-label.over span { color: #e0662a; }
@@ -233,15 +236,15 @@
 
 /* a card: no frame until it is chosen */
 .ba-card { position: relative; }
-.ba-card.active::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--ba-orange); pointer-events: none; z-index: 1; }
+.ba-card.active:not(.focused)::before, .ba-card.active.focused .ba-card-unit::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--ba-orange); pointer-events: none; z-index: 1; }
 .ba-card:hover:not(.active) { background: rgba(190, 210, 194, 0.1); }
 .ba-card-unit { position: relative; height: var(--slot); }
 .ba-card-main { width: 100%; height: 100%; }
-.ba-card-unit .ba-card-main, .ba-pick { position: relative; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 11px 2px 2px !important; }
+.ba-face { position: relative; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 11px 2px 2px !important; }
 .ba-card-count { position: absolute; top: 4px; left: 4px; font-size: 13px; font-weight: 500; letter-spacing: 0.03em; line-height: 1; z-index: 1; }
 .ba-card-cost { font-weight: 600; color: var(--ba-yellow); }
-.ba-card-unit .ba-card-cost, .ba-pick .ba-card-cost { position: absolute; top: 4px; right: 4px; font-size: 14px; line-height: 1; letter-spacing: 0.03em; z-index: 1; }
-.ba-card-unit .ba-silhouette, .ba-pick .ba-silhouette { flex: 1; min-height: 0; width: 96%; aspect-ratio: auto; }
+.ba-face .ba-card-cost { position: absolute; top: 4px; right: 4px; font-size: 14px; line-height: 1; letter-spacing: 0.03em; z-index: 1; }
+.ba-face .ba-silhouette { flex: 1; min-height: 0; width: 96%; aspect-ratio: auto; }
 .ba-card-name { flex: none; width: 100%; height: 31px; display: grid; place-items: center; }
 .ba-card-name span { max-width: 100%; font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; line-height: 1.2; text-align: center; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .ba-card-carrier { position: relative; height: 24px; border-top: 1px solid var(--ba-line); margin-top: 1px; }
@@ -257,20 +260,36 @@
 /* a finger needs more than the drawn button */
 .ba-round::after { content: ''; position: absolute; inset: -9px; }
 
+/* an open category: its row, and below it the units to pick from */
+.ba-editor.focused .ba-sheet-scroll { overflow: hidden; }
+.ba-editor.focused .ba-sheet { flex: none; padding-bottom: 0; }
+.ba-editor.focused .ba-row { max-height: none; padding-top: 14px; padding-bottom: 14px; background: rgba(90, 96, 92, 0.24); align-items: start; }
+.ba-editor.focused .ba-row-label { padding-top: calc(var(--slot) / 2 - 26px) !important; }
+.ba-editor.focused .ba-row-label .ba-back { top: calc(var(--slot) / 2 - 6px); }
+/* the scrollbar stands on the left, as in the game */
+.ba-picker { flex: 1; min-height: 0; overflow: auto; direction: rtl; margin-left: 24px; padding: 18px 12px 24px 16px; scrollbar-width: thin; scrollbar-color: #6b716b transparent; }
+.ba-picker > * { direction: ltr; }
+.ba-picker .ba-face { flex: none; width: var(--card); height: var(--slot); }
+.ba-picker .ba-face::before { content: ''; position: absolute; inset: 0; border: 1px solid transparent; pointer-events: none; }
+.ba-picker .ba-face:hover::before { border-color: var(--ba-text); }
+/* pointing at a transport points at its squad too */
+.ba-picker-squad:has(.carrier:hover) > .ba-face:first-child::before { border-color: var(--ba-text); }
+.ba-picker .ba-face.picked::before { border-color: var(--ba-orange) !important; }
+.ba-picker .ba-face.spent { opacity: 0.45; }
+/* already in the battlegroup */
+.ba-picker .ba-face.taken::after { content: ''; position: absolute; top: -7px; right: -7px; width: 15px; height: 15px; border-radius: 50%; background: #7be08a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%230d0f0e' stroke-width='2.2' d='M4 8.500l2.700 2.700L12 5.500'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.ba-picker-squad { display: flex; align-items: center; gap: clamp(8px, 0.9vw, 17px); margin-bottom: 16px; }
+.ba-picker-squad .carrier { margin-right: clamp(0px, 0.7vw, 14px); }
+.ba-face.foot .ba-silhouette { width: 96%; }
+.ba-picker-line { height: 1px; max-width: 560px; margin: 0 auto 18px 0; background: linear-gradient(90deg, #8a908a 70%, transparent); }
+.ba-picker-units { display: flex; flex-wrap: wrap; gap: 16px clamp(16px, 2vw, 40px); margin-bottom: 16px; }
+
 /* right side */
-.ba-x.of-card { display: none; }
+.ba-side > .ba-x { display: none; }
 .ba-side { position: relative; min-height: 0; }
 .ba-side-hint { height: 100%; display: grid; place-items: end center; padding-bottom: 40px; box-sizing: border-box; color: var(--ba-dim); }
-.ba-picker { height: 100%; min-height: 0; display: flex; flex-direction: column; background: rgba(13, 15, 14, 0.9); border-left: 1px solid rgba(185, 196, 185, 0.35); box-sizing: border-box; }
-.ba-picker h2 { flex: none; font-size: 21px; padding: 18px 60px 12px 22px; letter-spacing: 0.04em; }
-.ba-picker-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #6b716b transparent; padding: 0 12px 24px 22px; }
-.ba-picker-spec { margin-bottom: 20px; }
-.ba-picker-head { display: flex; align-items: center; gap: 10px; font-size: 16px; padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid rgba(185, 196, 185, 0.3); }
-.ba-picker-head .ba-spec-icon { width: 30px; height: 30px; }
-.ba-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
-.ba-pick { height: 98px; border: 1px solid rgba(144, 147, 143, 0.45) !important; background: rgba(150, 165, 152, 0.1) !important; }
-.ba-pick:hover:not(:disabled) { background: rgba(190, 210, 194, 0.24) !important; border-color: var(--ba-orange) !important; }
-.ba-pick:disabled { opacity: 0.35; }
+.ba-link-icon { flex: none; width: 17px; height: 13px; color: #c3cdc3; }
+.ba-card .ba-link-icon { display: block; margin: 3px auto 2px; }
 
 .ba-info { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 16px 12px 16px 0; box-sizing: border-box; }
 .ba-info-bar { display: none; }
@@ -324,7 +343,7 @@
   /* the units, or the card, over the sheet */
   .ba-side { display: none; }
   .ba-editor.has-panel .ba-side { display: block; position: absolute; inset: 0 0 0 auto; width: min(100%, 440px); z-index: 5; background: rgba(13, 15, 14, 0.97); }
-  .ba-x.of-card { display: block; }
+  .ba-side > .ba-x { display: block; }
   .ba-info { padding: 56px 12px 12px; overflow-y: auto; }
   .ba-info-bar { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
   .ba-info-card { flex: none; height: min(60vh, 560px); }
@@ -357,6 +376,8 @@
   .ba-overlay { padding: 8px; }
   .ba-new-form { padding: 24px 16px 28px; }
   .ba-crumbs { padding: 10px 14px 0; font-size: 16px; }
+  .ba-editor.focused .ba-row { padding-left: 30px; }
+  .ba-picker { margin-left: 4px; }
   .ba-head { padding: 8px 14px 12px; }
   .ba-total { width: 104px; }
   .ba-total span { font-size: 14px; letter-spacing: 0; }

@@ -303,6 +303,7 @@ export interface SpecializationRow {
   UIName: string | null
   UIDescription: string | null
   Icon: string | null
+  Illustration: string | null
   ShowInHangar: boolean
   /** card slots and points per category in the army builder */
   ReconSlots: number
