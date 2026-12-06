@@ -33,6 +33,12 @@ type Shown = { kind: 'card'; id: string; part: Part } | { kind: 'pick'; pick: Pi
 /** no modifications chosen */
 const PLAIN = {}
 
+/** a card's modifications, as the list keeps them */
+function cardOptions(card: DeckCard): PickOptions {
+  const t = card.transport
+  return { [pickKey(card.unitId)]: card.selection, ...(t ? { [pickKey(card.unitId, t.unitId)]: t.selection } : {}) }
+}
+
 /** the window in which the right side covers the sheet (decks.css) */
 const COVERED = '(max-width: 1060px)'
 
@@ -48,7 +54,9 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   const [shown, setShown] = useState<Shown>(null)
   /** the open category */
   const [focus, setFocus] = useState<number | null>(null)
-  const [options, setOptions] = useState<PickOptions>({})
+  // the modifications units show with in the list: at first those of the
+  // battlegroup's cards
+  const [options, setOptions] = useState<PickOptions>(() => Object.assign({}, ...deck.cards.map(cardOptions)) as PickOptions)
   /** the card of the battlegroup shown last */
   const [lastCard, setLastCard] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -67,9 +75,10 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   }
   const openCategory = (cat: number | null) => {
     setFocus(cat)
-    // a card of another row is out of sight now
-    setShown((s) => (s?.kind === 'card' && (cat == null || chosen == null || cardCategory(db, chosen) === cat) ? s : null))
+    if (window.matchMedia(COVERED).matches) setShown(null)
   }
+  /** modifications chosen for a card or a picked unit: the list follows */
+  const keepOptions = (card: DeckCard) => setOptions((o) => ({ ...o, ...cardOptions(card) }))
   /** the picked unit as the card it would become */
   const cardOf = (p: Pick, count: number): DeckCard => ({
     id: '',
@@ -80,10 +89,9 @@ export function DeckEditor({ deck }: { deck: Deck }) {
       p.transport == null ? null : { unitId: p.transport, selection: options[pickKey(p.unitId, p.transport)] ?? PLAIN, count },
   })
   const addCard = (p: Pick) => {
-    const count = remaining(db, deck, p.unitId)
-    const card = { ...cardOf(p, count), id: newId() }
+    const card = { ...cardOf(p, 1), id: newId() }
     const cat = cardCategory(db, card)
-    if (count === 0 || categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)) return
+    if (remaining(db, deck, p.unitId) === 0 || categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)) return
     change({ cards: [...deck.cards, card] })
     // a small window goes back to the list
     if (window.matchMedia(COVERED).matches) setShown(null)
@@ -104,7 +112,7 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   const takeCarrier = (p: Pick) => {
     const target = carrierTarget(p.unitId)
     if (!target) return addCard(p)
-    const { transport } = cardOf(p, target.transport?.count ?? target.count)
+    const { transport } = cardOf(p, target.transport?.count ?? 1)
     changeCard({ ...target, transport })
     if (window.matchMedia(COVERED).matches) setShown(null)
     else showCard(target.id, transport ? 'transport' : 'unit')
@@ -112,7 +120,7 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   /** a "+": opens its category; there, it takes the picked unit */
   const plus = (cat: number) => {
     if (focus !== cat) openCategory(cat)
-    else if (pick) addCard(pick)
+    else if (pick && cardCategory(db, cardOf(pick, 1)) === cat) addCard(pick)
   }
 
   const save = (): boolean => {
@@ -304,7 +312,10 @@ export function DeckEditor({ deck }: { deck: Deck }) {
             deck={deck}
             card={chosen}
             part={chosen.transport ? shown.part : 'unit'}
-            onChange={changeCard}
+            onChange={(card) => {
+              changeCard(card)
+              keepOptions(card)
+            }}
             onRemove={() => removeCard(chosen.id)}
           />
         ) : pick && shown?.kind === 'pick' ? (
@@ -313,13 +324,7 @@ export function DeckEditor({ deck }: { deck: Deck }) {
             deck={deck}
             card={cardOf(pick, 1)}
             part={pick.transport == null ? 'unit' : shown.part}
-            onChange={(card) =>
-              setOptions((o) => ({
-                ...o,
-                [pickKey(pick.unitId)]: card.selection,
-                ...(card.transport ? { [pickKey(pick.unitId, card.transport.unitId)]: card.transport.selection } : {}),
-              }))
-            }
+            onChange={keepOptions}
             onAdd={() => (shown.from === 'carrier' ? takeCarrier(pick) : addCard(pick))}
             swaps={shown.from === 'carrier' && carrierTarget(pick.unitId) != null}
           />

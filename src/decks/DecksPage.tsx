@@ -78,7 +78,7 @@ export function DecksPage() {
   return (
     <div className={`ba-page ${lang}`}>
       {backdrop && <div className="ba-backdrop" style={{ backgroundImage: `url("${backdrop}")` }} />}
-      {editing ? <DeckEditor deck={editing} /> : <DeckList onNew={() => setCreating(true)} />}
+      {editing ? <DeckEditor deck={editing} /> : <DeckList creating={creating} onNew={() => setCreating(true)} />}
       {creating && <NewDeck onCreate={create} onCancel={() => setCreating(false)} />}
     </div>
   )

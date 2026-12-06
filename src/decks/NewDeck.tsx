@@ -31,11 +31,14 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
   }, [onCancel])
 
   const specs = db.armorySpecs(countryId)
-  const shown = specs.find((s) => s.Id === pointed) ?? specs.find((s) => s.Id === picked[picked.length - 1]) ?? specs[0]!
-  const toggle = (id: number) =>
+  // the one pointed at last; nothing until then
+  const shown = specs.find((s) => s.Id === pointed)
+  const toggle = (id: number) => {
+    setPointed(id)
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 2 ? [...p, id] : p))
+  }
   // what the pointed-at one would add to those picked
-  const adds = !picked.includes(shown.Id) && picked.length < 2
+  const adds = shown != null && !picked.includes(shown.Id) && picked.length < 2
   const base = (cat: number) =>
     specs.filter((s) => picked.includes(s.Id)).reduce((n, s) => n + specPoints(s, cat), 0)
   const ready = picked.length === 2 && name.trim() !== ''
@@ -76,7 +79,7 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
             })}
           </div>
           <h3>{g('ui_arsenal_newdeck_specs_choose', 'Choose 2 specializations')}</h3>
-          <div className="ba-new-specs" onPointerLeave={() => setPointed(null)}>
+          <div className="ba-new-specs">
             {specs.map((s) => (
               <button
                 key={s.Id}
@@ -112,19 +115,21 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
           </div>
         </section>
 
-        <section className="ba-frame ba-new-info">
-          <div className="ba-new-picture" style={{ backgroundImage: `url("${specIllustrationUrl(shown.Illustration) ?? ''}")` }} />
-          <div className="ba-new-title">
-            <SpecIcon spec={shown} />
-            {specName(db, shown)}
-          </div>
-          <p>{db.loc(shown.UIDescription)}</p>
-          <h3>{g('ui_arsenal_newdeck_deck_size', 'Battlegroup size')}</h3>
-          <PointBars
-            scale={BAR_SCALE}
-            values={DECK_CATEGORIES.map((cat) => ({ cat, base: base(cat), add: adds ? specPoints(shown, cat) : 0 }))}
-          />
-        </section>
+        {shown && (
+          <section className="ba-frame ba-new-info">
+            <div className="ba-new-picture" style={{ backgroundImage: `url("${specIllustrationUrl(shown.Illustration) ?? ''}")` }} />
+            <div className="ba-new-title">
+              <SpecIcon spec={shown} />
+              {specName(db, shown)}
+            </div>
+            <p>{db.loc(shown.UIDescription)}</p>
+            <h3>{g('ui_arsenal_newdeck_deck_size', 'Battlegroup size')}</h3>
+            <PointBars
+              scale={BAR_SCALE}
+              values={DECK_CATEGORIES.map((cat) => ({ cat, base: base(cat), add: adds ? specPoints(shown, cat) : 0 }))}
+            />
+          </section>
+        )}
       </div>
     </div>
   )

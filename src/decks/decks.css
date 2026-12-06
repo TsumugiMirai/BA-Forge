@@ -166,7 +166,7 @@
 .ba-new-actions button { border-bottom: 1px solid var(--ba-line) !important; padding: 9px 4px !important; font-size: 15px; }
 .ba-new-actions button:hover:not(:disabled) { background: rgba(217, 241, 217, 0.2); }
 .ba-new-actions .create:not(:disabled) { background: linear-gradient(#17643a, #2b9c5d) !important; border-bottom-color: #4fd58a !important; }
-.ba-new-actions .create:not(:disabled):hover { background: linear-gradient(#1c7646, #35b66f) !important; }
+.ba-new-actions .create:not(:disabled):hover { background: linear-gradient(#b45a14, #e8832c) !important; border-bottom-color: #ffb36b !important; }
 .ba-new-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 38px; }
 .ba-new-actions button:disabled { color: #626862; border-bottom-color: #4b504b !important; }
 .ba-new-info { padding: 0 30px 34px; min-height: 730px; box-sizing: border-box; }
@@ -181,6 +181,11 @@
 .ba-new-info p { font-size: 14px; line-height: 1.5; min-height: 84px; margin: 16px 0 14px; color: var(--ba-mint); }
 .ba-new-info h3 { margin-bottom: 16px; }
 
+/* as in the game, beside the list */
+@media (min-width: 1500px) {
+  .ba-overlay { background: rgba(0, 0, 0, 0.2); }
+  .ba-new { margin: 2vh 2vw auto auto; min-width: 963px; }
+}
 @media (max-height: 860px) {
   .ba-new-info { min-height: 0; padding-bottom: 22px; }
   .ba-new-picture { height: 170px; }
@@ -224,6 +229,7 @@
 .ba-row:nth-child(even) { background: linear-gradient(90deg, transparent, rgba(184, 204, 190, 0.17) 10%, rgba(184, 204, 190, 0.15) 60%, transparent); }
 .ba-row-label { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; }
 button.ba-row-label:hover b { color: #fff; }
+.ba-editor.focused .ba-row:has(> .ba-row-label:hover) { background: linear-gradient(90deg, rgba(217, 241, 217, 0.4), rgba(90, 96, 92, 0.24) 14%) !important; }
 .ba-row-label .ba-back { position: absolute; left: -20px; top: calc(50% - 6px); }
 /* the warning beside a category over its points by more than it may */
 .ba-over { display: inline-block; width: 14px; height: 13px; margin-left: 14px; background: var(--ba-red); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
@@ -236,13 +242,13 @@ button.ba-row-label:hover b { color: #fff; }
 
 /* an empty slot */
 .ba-slot { height: var(--slot); box-sizing: border-box; border: 1px solid var(--ba-line) !important; background: rgba(150, 165, 152, 0.13) !important; font-size: 24px; font-weight: 300; color: #b9c1b9; }
-.ba-slot:hover { background: rgba(190, 210, 194, 0.28) !important; color: #fff; }
+.ba-slot:hover { background: rgba(190, 210, 194, 0.28) !important; border-color: var(--ba-text) !important; color: #fff; }
 .ba-slot.active { border-color: var(--ba-orange) !important; }
 
 /* a card: no frame until it is chosen */
 .ba-card { position: relative; }
 .ba-card.active:not(.focused)::before, .ba-card.active.focused .ba-card-unit::before { content: ''; position: absolute; inset: 0; border: 1px solid var(--ba-orange); pointer-events: none; z-index: 1; }
-.ba-card:hover:not(.active) { background: rgba(190, 210, 194, 0.1); }
+.ba-card:hover:not(.active) .ba-card-unit { box-shadow: inset 0 0 0 1px var(--ba-text); }
 .ba-card-unit { position: relative; height: var(--slot); }
 .ba-card-main { width: 100%; height: 100%; }
 .ba-face { position: relative; display: flex; flex-direction: column; align-items: center; box-sizing: border-box; padding: 11px 2px 2px !important; }
@@ -260,7 +266,8 @@ button.ba-row-label:hover b { color: #fff; }
 .ba-round.minus { left: -9px; top: calc(50% - 9px); }
 .ba-round.plus { right: -9px; top: calc(50% - 9px); }
 .ba-round.remove { right: -9px; top: -9px; }
-.ba-round:hover:not(:disabled) { background: var(--ba-orange) !important; }
+.ba-round.plus:hover:not(:disabled) { background: #3ddc6e !important; }
+.ba-round.minus:hover:not(:disabled), .ba-round.remove:hover { background: var(--ba-red) !important; }
 .ba-round:disabled { background: #747b74 !important; }
 /* a finger needs more than the drawn button */
 .ba-round::after { content: ''; position: absolute; inset: -9px; }
@@ -277,7 +284,9 @@ button.ba-row-label:hover b { color: #fff; }
 .ba-picker .ba-face { flex: none; width: var(--card); height: var(--slot); }
 .ba-picker .ba-face::before { content: ''; position: absolute; inset: 0; border: 1px solid transparent; pointer-events: none; }
 .ba-picker .ba-face:hover::before { border-color: var(--ba-text); }
-/* pointing at a transport points at its squad too */
+/* pointing at a transport points at its squad too, and at a squad, at the
+   transport it comes with */
+.ba-picker-squad:has(> .ba-face:first-child:hover) > .carrier:nth-child(3)::before { border-color: var(--ba-text); }
 .ba-picker-squad:has(.carrier:hover) > .ba-face:first-child::before { border-color: var(--ba-text); }
 .ba-picker .ba-face.picked::before { border-color: var(--ba-orange) !important; }
 .ba-picker .ba-face.spent { opacity: 0.45; }
@@ -287,7 +296,7 @@ button.ba-row-label:hover b { color: #fff; }
 .ba-picker-squad .carrier { margin-right: clamp(0px, 0.7vw, 14px); }
 .ba-face.foot .ba-silhouette { width: 96%; }
 .ba-picker-line { height: 1px; max-width: 560px; margin: 0 auto 18px 0; background: linear-gradient(90deg, #8a908a 70%, transparent); }
-.ba-picker-units { display: flex; flex-wrap: wrap; gap: 16px clamp(16px, 2vw, 40px); margin-bottom: 16px; }
+.ba-picker-units { display: grid; grid-template-columns: repeat(4, var(--card)); gap: 16px clamp(10px, 2vw, 40px); margin-bottom: 16px; }
 
 /* right side */
 .ba-side > .ba-x { display: none; }
@@ -390,5 +399,6 @@ button.ba-row-label:hover b { color: #fff; }
   .ba-row { grid-template-columns: 82px minmax(0, 1fr); padding: 4px 0 8px 14px; max-height: none; }
   .ba-row-label b { font-size: 17px; }
   .ba-row-label span { font-size: 13px; letter-spacing: 0; }
+  .ba-picker-units { grid-template-columns: repeat(3, var(--card)); }
   .ba-slots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 100px; justify-content: start; column-gap: 14px; overflow-x: auto; scrollbar-width: none; padding: 10px 14px 4px 10px; }
 }

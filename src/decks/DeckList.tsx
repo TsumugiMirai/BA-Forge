@@ -24,7 +24,7 @@ import { Silhouette, SpecIcon, StarIcon, categoryName, freeName, shareDeck, useG
 
 /** The list of battlegroups (the game's 卡组列表), with the chosen one's
  *  content and points beside it. */
-export function DeckList({ onNew }: { onNew(): void }) {
+export function DeckList({ creating, onNew }: { creating: boolean; onNew(): void }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const g = useGameText()
@@ -188,7 +188,8 @@ export function DeckList({ onNew }: { onNew(): void }) {
         </div>
       </section>
 
-      {selected && <DeckPreview deck={selected} onEdit={() => edit(selected)} onClose={() => select(null)} />}
+      {/* a new battlegroup's screen takes its place */}
+      {selected && !creating && <DeckPreview deck={selected} onEdit={() => edit(selected)} onClose={() => select(null)} />}
     </div>
   )
 }

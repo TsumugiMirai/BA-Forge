@@ -8,7 +8,8 @@
 //   with its own number, at most one per squad; the transports' points count
 //   in the infantry's row (checked against battlegroups made in the game);
 // - a category may go over by 10%, the whole not over Countries.MaxPoints
-//   (the game's own "army builder rule" hint).
+//   (the game's own "army builder rule" hint), and with 9500 points or fewer
+//   it counts as incomplete.
 
 import type { GameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
@@ -48,6 +49,8 @@ export const MAX_ROW_SLOTS = 7
 /** how far a category may go over its points */
 const OVERFLOW = 1.1
 const DEFAULT_MAX_POINTS = 10000
+/** a battlegroup needs more points than this to be played */
+const INCOMPLETE_POINTS = 9500
 
 /** the army builder's own row names ("战机" for aircraft) */
 export const DECK_CATEGORY_KEY: Record<number, string> = {
@@ -163,7 +166,10 @@ export function categoryOffers(db: GameDb, deck: Pick<Deck, 'specs'>, cat: numbe
   return deck.specs
     .flatMap((id) => specOffers(db, id))
     .filter((o) => o.unit.CategoryType === cat)
-    .sort((a, b) => (a.unit.HUDName ?? '').localeCompare(b.unit.HUDName ?? '', 'en', { numeric: true }))
+    .sort((a, b) => {
+      const [x, y] = [a.unit.HUDName ?? '', b.unit.HUDName ?? '']
+      return x < y ? -1 : x > y ? 1 : 0 // letter by letter: 2S23 before 2S9
+    })
 }
 
 export function offerOf(db: GameDb, deck: Pick<Deck, 'specs'>, unitId: number): DeckOffer | null {
@@ -273,9 +279,10 @@ export function deckLoad(db: GameDb, deck: Deck): RowLoad {
 
 /** what the game says about a battlegroup in its list */
 export function deckStatus(db: GameDb, deck: Deck): 'ok' | 'incomplete' | 'invalid' {
-  if (deckLoad(db, deck).state === 'invalid') return 'invalid'
+  const total = deckLoad(db, deck)
+  if (total.state === 'invalid') return 'invalid'
   if (DECK_CATEGORIES.some((c) => categoryLoad(db, deck, c).state === 'invalid')) return 'invalid'
-  return deck.cards.length === 0 ? 'incomplete' : 'ok'
+  return total.used > INCOMPLETE_POINTS ? 'ok' : 'incomplete'
 }
 
 // ── Reading decks back (this browser's, or shared ones) ──────────────────

@@ -82,7 +82,8 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
           deck.cards.some((c) => c.unitId === o.unit.Id && (c.transport?.unitId ?? null) === id) ? 'taken' : ''
         return (
           <div key={o.unit.Id} className="ba-picker-squad">
-            {face(o, mine ?? pick(null))}
+            {/* by itself a squad comes with its first transport */}
+            {face(o, mine ?? pick(o.transports[0]?.Id ?? null))}
             <LinkIcon />
             {o.transports.map((u) => {
               const v = unitVariant(db, u.Id, options[pickKey(o.unit.Id, u.Id)] ?? {})
