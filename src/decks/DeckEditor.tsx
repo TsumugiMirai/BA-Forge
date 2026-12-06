@@ -16,7 +16,6 @@ import {
   deckLoad,
   deckSpecs,
   newId,
-  remaining,
 } from './deckModel'
 import { isDirty, useDecks } from './deckStore'
 import type { Part } from './CardInfo'
@@ -57,8 +56,6 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   // the modifications units show with in the list: at first those of the
   // battlegroup's cards
   const [options, setOptions] = useState<PickOptions>(() => Object.assign({}, ...deck.cards.map(cardOptions)) as PickOptions)
-  /** the card of the battlegroup shown last */
-  const [lastCard, setLastCard] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const dirty = isDirty(deck, decks)
   const kept = decks.find((d) => d.id === deck.id)
@@ -91,26 +88,22 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   const addCard = (p: Pick) => {
     const card = { ...cardOf(p, 1), id: newId() }
     const cat = cardCategory(db, card)
-    if (remaining(db, deck, p.unitId) === 0 || categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)) return
+    // a unit has one card only
+    if (cardWith(p.unitId) || categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)) return
     change({ cards: [...deck.cards, card] })
     // a small window goes back to the list
     if (window.matchMedia(COVERED).matches) setShown(null)
     else showCard(card.id, 'unit')
   }
   const showCard = (id: string, part: Part) => {
-    setLastCard(id)
     setShown({ kind: 'card', id, part })
   }
-  /** the card a transport picked for a squad goes to: the one shown last, else
-   *  the latest with that squad */
-  const carrierTarget = (unitId: number): DeckCard | undefined => {
-    const cards = deck.cards.filter((c) => c.unitId === unitId)
-    return cards.find((c) => c.id === lastCard) ?? cards[cards.length - 1]
-  }
+  /** the unit's card */
+  const cardWith = (unitId: number) => deck.cards.find((c) => c.unitId === unitId)
   /** give the squad's card the picked transport (as many as it had), or put
    *  the squad into the battlegroup with it */
   const takeCarrier = (p: Pick) => {
-    const target = carrierTarget(p.unitId)
+    const target = cardWith(p.unitId)
     if (!target) return addCard(p)
     const { transport } = cardOf(p, target.transport?.count ?? 1)
     changeCard({ ...target, transport })
@@ -294,6 +287,10 @@ export function DeckEditor({ deck }: { deck: Deck }) {
             chosen={chosen ? { unitId: chosen.unitId, transport: chosen.transport?.unitId ?? null } : null}
             options={options}
             onPick={(p, from) => setShown({ kind: 'pick', pick: p, from, part: from === 'carrier' && p.transport != null ? 'transport' : 'unit' })}
+            onCard={(unitId) => {
+              const card = cardWith(unitId)
+              if (card) showCard(card.id, 'unit')
+            }}
             onAdd={addCard}
             onCarrier={takeCarrier}
           />
@@ -326,7 +323,7 @@ export function DeckEditor({ deck }: { deck: Deck }) {
             part={pick.transport == null ? 'unit' : shown.part}
             onChange={keepOptions}
             onAdd={() => (shown.from === 'carrier' ? takeCarrier(pick) : addCard(pick))}
-            swaps={shown.from === 'carrier' && carrierTarget(pick.unitId) != null}
+            swaps={shown.from === 'carrier' && cardWith(pick.unitId) != null}
           />
         ) : (
           <div className="ba-side-hint">{t(lang, focus == null ? 'deckPickHint' : 'deckClickAgain')}</div>

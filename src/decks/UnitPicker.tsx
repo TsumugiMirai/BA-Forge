@@ -29,8 +29,9 @@ export function pickKey(unitId: number, transport?: number): string {
  *  transports it can take, then vehicles, then aircraft. Clicking one shows
  *  its card; clicking the shown one again puts it into the battlegroup, or,
  *  for a transport (or going on foot) of a squad already there, gives that
- *  squad this transport. */
-export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, onAdd, onCarrier }: {
+ *  squad this transport. A unit already there only shows its card: none is
+ *  taken twice. */
+export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, onCard, onAdd, onCarrier }: {
   deck: Deck
   cat: number
   picked: Pick | null
@@ -40,6 +41,8 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
   chosen: Pick | null
   options: PickOptions
   onPick(pick: Pick, from: PickedFrom): void
+  /** show the battlegroup's card of this unit */
+  onCard(unitId: number): void
   onAdd(pick: Pick): void
   onCarrier(pick: Pick): void
 }) {
@@ -62,9 +65,9 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
       <CardFace
         count={`${left}/${o.max}`}
         variant={v}
-        className={`${isPicked || chosen?.unitId === o.unit.Id ? 'picked' : ''} ${taken ? 'taken' : ''} ${left === 0 || full ? 'spent' : ''}`}
-        title={left > 0 && !full ? `${v.name}\n${t(lang, 'deckClickAgain')}` : v.name}
-        onClick={() => (isPicked && from === 'unit' ? onAdd(pick) : onPick(pick, 'unit'))}
+        className={`${isPicked || chosen?.unitId === o.unit.Id ? 'picked' : ''} ${taken ? 'taken' : ''} ${left === 0 || (full && !taken) ? 'spent' : ''}`}
+        title={!taken && !full ? `${v.name}\n${t(lang, 'deckClickAgain')}` : v.name}
+        onClick={() => (taken ? onCard(o.unit.Id) : isPicked && from === 'unit' ? onAdd(pick) : onPick(pick, 'unit'))}
       />
     )
   }

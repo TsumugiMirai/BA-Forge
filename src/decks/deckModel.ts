@@ -324,6 +324,14 @@ export function cleanDeck(db: GameDb, raw: unknown): Deck | null {
     if (!offer) continue
     const cat = offer.unit.CategoryType
     const room = remaining(db, deck, c.unitId)
+    // a unit has one card only: a second one's go to the first
+    const same = deck.cards.find((x) => x.unitId === c.unitId)
+    if (same) {
+      if (room > 0) same.count += whole(c.count, room)
+      if (same.transport && same.transport.unitId === c.transport?.unitId)
+        same.transport.count = whole(same.transport.count + whole(c.transport.count ?? c.count, same.count), same.count)
+      continue
+    }
     if (room === 0 || categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)) continue
     const t = c.transport
     const carrier = t ? offer.transports.find((u) => u.Id === t.unitId) : undefined
