@@ -30,7 +30,7 @@
   gap: 4px;
   max-width: calc(6 * (var(--spec-width) + 24px));
 }
-.armory-specs.eng { --spec-width: 168px; }
+.armory-specs.eng { --spec-width: 146px; }
 .armory-filters .armory-all { height: auto; }
 .armory-specs .armory-spec { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
 .armory-all, .armory-flag, .armory-spec {

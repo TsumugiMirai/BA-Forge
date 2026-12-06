@@ -7,7 +7,7 @@ import react from '@vitejs/plugin-react'
 
 /** folders of game pictures kept as PNG in the repository (other tools read
  *  them); the built site gets a WebP copy of each, which src/assets.ts asks for */
-const PNG_FOLDERS = ['icons', 'chrome', 'weapons', 'ammo', 'flags', 'thumbnails']
+const PNG_FOLDERS = ['icons', 'chrome', 'weapons', 'ammo', 'flags', 'specs', 'thumbnails']
 
 /** every file under `dir` (sorted, so the build stamp is stable) */
 async function allFiles(dir: string): Promise<string[]> {

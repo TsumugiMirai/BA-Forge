@@ -1,0 +1,104 @@
+// Pieces the army builder's screens share.
+
+import { useState } from 'react'
+import { specIconUrl, thumbnailUrl } from '../assets'
+import { useAppStore } from '../state/store'
+import type { GameDb } from '../data/db'
+import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
+import type { SpecializationRow } from '../data/types'
+import type { Deck } from './deckModel'
+import { DECK_CATEGORIES, DECK_CATEGORY_KEY, specName } from './deckModel'
+import { deckLink } from './share'
+import { promptDialog } from '../ui/dialogs'
+import { showToast } from '../ui/ToastHost'
+import { t } from '../ui/i18n'
+
+/** a game text by its key, in the site's language */
+export function useGameText(): (key: string, fallback: string) => string {
+  const db = useAppStore((s) => s.db)!
+  return (key, fallback) => db.locOr(key, fallback)
+}
+
+export function SpecIcon({ spec }: { spec: SpecializationRow }) {
+  const db = useAppStore((s) => s.db)!
+  const url = specIconUrl(spec.Icon)
+  const name = specName(db, spec)
+  return url ? <img className="ba-spec-icon" src={url} alt={name} title={name} draggable={false} /> : null
+}
+
+export function Silhouette({ file, className = '' }: { file: string | null; className?: string }) {
+  const [failed, setFailed] = useState<string | null>(null)
+  const url = thumbnailUrl(file)
+  if (!url || failed === url) return <span className={`ba-silhouette ${className}`} />
+  return <img className={`ba-silhouette ${className}`} src={url} alt="" draggable={false} onError={() => setFailed(url)} />
+}
+
+export function PencilIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.6" d="M6 17l1-4L17 3l3 3L10 16l-4 1ZM4 21h16" />
+    </svg>
+  )
+}
+
+export function StarIcon({ on }: { on: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+      <path
+        fill={on ? '#ffd400' : 'none'}
+        stroke={on ? '#ffd400' : 'currentColor'}
+        strokeWidth="1.4"
+        strokeLinejoin="miter"
+        d="M12 2.6l2.8 6.6 7.1.6-5.4 4.7 1.6 7L12 17.8l-6.1 3.7 1.6-7-5.4-4.7 7.1-.6z"
+      />
+    </svg>
+  )
+}
+
+/** arsenal's category names; `builder`: the army builder's rows ("战机"; its
+ *  English ones are only "rec", "inf"…, so the arsenal's stay) */
+export function categoryName(db: GameDb, cat: number, builder = false): string {
+  if (useAppStore.getState().lang === 'eng') builder = false
+  return db.locOr(builder ? DECK_CATEGORY_KEY[cat] : UnitCategoryLocKey[cat], UnitCategoryType[cat] ?? '')
+}
+
+/** points per category as bars: what is there in white, what would come on
+ *  top in green (the game's "battlegroup size") */
+export function PointBars({ values, scale }: { values: { cat: number; base: number; add?: number; text?: string; state?: string }[]; scale?: number }) {
+  const db = useAppStore((s) => s.db)!
+  return (
+    <div className="ba-bars">
+      {DECK_CATEGORIES.map((cat) => {
+        const v = values.find((x) => x.cat === cat)
+        if (!v) return null
+        const full = scale ?? Math.max(1, v.base)
+        const pct = (n: number) => `${Math.min(100, (n / full) * 100)}%`
+        return (
+          <div key={cat} className={`ba-bar-row ${v.state ?? ''}`}>
+            <div className="ba-bar-name">{categoryName(db, cat)}</div>
+            <div className="ba-bar-line">
+              <div className="ba-bar">
+                <span className="ba-bar-base" style={{ width: pct(v.base) }} />
+                <span className="ba-bar-add" style={{ width: pct(v.add ?? 0) }} />
+              </div>
+              <span className="ba-bar-value">{v.text ?? v.base}</span>
+              <span className="ba-bar-plus">{v.add ? `+${v.add}` : ''}</span>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** put a deck's link on the clipboard (or show it, to copy by hand) */
+export async function shareDeck(deck: Deck) {
+  const { lang } = useAppStore.getState()
+  const link = deckLink(deck)
+  try {
+    await navigator.clipboard.writeText(link)
+    showToast(t(lang, 'deckLinkCopied'), 'ok')
+  } catch {
+    await promptDialog({ title: t(lang, 'deckLinkTitle'), value: link, confirm: t(lang, 'ok'), cancel: t(lang, 'cancel') })
+  }
+}

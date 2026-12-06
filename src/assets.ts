@@ -77,6 +77,11 @@ export function flagUrl(name: string | null): string | null {
   return `${BASE}assets/flags/${enc(name)}.${IMG}`
 }
 
+/** Specialization emblems; Specializations.Icon, e.g. "SPEC_RU_VDV". */
+export function specIconUrl(name: string | null): string | null {
+  return name ? `${BASE}assets/specs/${enc(name)}.${IMG}` : null
+}
+
 // These DLC3 rows store bare names instead of exported directory paths.
 const PORTRAIT_FIXES: Record<string, string> = {
   TOS2_TOSOCHKA: 'DLC3/TOS2_TOSOCHKA/TOS2_TOSOCHKA',

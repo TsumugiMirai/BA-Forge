@@ -91,6 +91,10 @@ async function main() {
     await copyPngs(join(MOVED, 'Nations & Specs/Flags'), join(OUT, 'flags')),
   )
 
+  // Specialization emblems (the army builder's); the ones in the repository
+  // were cut out of screenshots, under the same names
+  console.log('specs:', await copyPngs(join(MOVED, 'Nations & Specs/Specs'), join(OUT, 'specs')))
+
   // 4. Fonts (Inter statics)
   await mkdir(join(OUT, 'fonts'), { recursive: true })
   let fonts = 0
