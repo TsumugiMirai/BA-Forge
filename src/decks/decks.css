@@ -151,8 +151,9 @@
 
 /* ── new battlegroup ──────────────────────────────────── */
 
-.ba-overlay { position: absolute; inset: 0; z-index: 10; overflow: auto; display: flex; padding: 24px; background: rgba(0, 0, 0, 0.55); }
-.ba-new { margin: auto; display: grid; grid-template-columns: 450px 504px; gap: 9px; align-items: start; }
+.ba-overlay { position: absolute; inset: 0; z-index: 10; overflow: auto; scrollbar-gutter: stable; display: flex; padding: 24px; background: rgba(0, 0, 0, 0.55); }
+/* from the top, not centred: the info beside it comes and goes, and would move it */
+.ba-new { margin: 2vh auto auto; display: grid; grid-template-columns: 450px 504px; gap: 9px; align-items: start; }
 .ba-new-form { padding: 34px 32px 42px; min-height: 420px; }
 .ba-new h3 { font-size: 16px; }
 .ba-new-name { display: flex; align-items: center; margin: 20px 0 46px; padding: 0 8px 0 16px; height: 50px; border-left: 1px solid var(--ba-line); }
