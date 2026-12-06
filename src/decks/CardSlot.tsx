@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { useAppStore } from '../state/store'
 import { t } from '../ui/i18n'
 import type { Deck, DeckCard, UnitVariant } from './deckModel'
@@ -22,6 +23,7 @@ export function CardSlot({ deck, card, active, focused, onOpen, onChange, onRemo
   const lang = useAppStore((s) => s.lang)
   const v = unitVariant(db, card.unitId, card.selection)
   const max = offerOf(db, deck, card.unitId)?.max ?? card.count
+  const left = remaining(db, deck, card.unitId)
   const t2 = card.transport
   const carrier = t2 ? unitVariant(db, t2.unitId, t2.selection) : null
   const step = (by: number) => onChange(withCount(card, card.count + by))
@@ -36,11 +38,11 @@ export function CardSlot({ deck, card, active, focused, onOpen, onChange, onRemo
   return (
     <div className={`ba-card ${active ? 'active' : ''} ${focused ? 'focused' : ''}`}>
       <div className="ba-card-unit">
-        <CardFace count={`${card.count}/${max}`} variant={v} onClick={() => onOpen('unit')} />
+        <CardFace count={`${card.count}/${max}`} variant={v} onClick={() => onOpen('unit')} onDoubleClick={() => left > 0 && step(1)} />
         {active && (
           <>
             <Round kind="minus" label={t(lang, 'deckLess')} disabled={card.count <= 1} onClick={() => step(-1)} />
-            <Round kind="plus" label={t(lang, 'deckMore')} disabled={remaining(db, deck, card.unitId) === 0} onClick={() => step(1)} />
+            <Round kind="plus" label={t(lang, 'deckMore')} disabled={left === 0} onClick={() => step(1)} />
             <Round kind="remove" label={t(lang, 'deckRemoveCard')} onClick={onRemove} />
           </>
         )}
@@ -72,15 +74,16 @@ export function CardSlot({ deck, card, active, focused, onOpen, onChange, onRemo
 }
 
 /** how many, what one costs, silhouette and name */
-export function CardFace({ count, variant, className = '', title, onClick }: {
+export function CardFace({ count, variant, className = '', title, onClick, onDoubleClick }: {
   count: string
   variant: UnitVariant
   className?: string
   title?: string
-  onClick(): void
+  onClick(e: MouseEvent): void
+  onDoubleClick?(): void
 }) {
   return (
-    <button className={`ba-card-main ba-face ${className}`} title={title ?? variant.name} onClick={onClick}>
+    <button className={`ba-card-main ba-face ${className}`} title={title ?? variant.name} onClick={onClick} onDoubleClick={onDoubleClick}>
       <span className="ba-card-count">{count}</span>
       <span className="ba-card-cost">{variant.cost}</span>
       <Silhouette file={variant.thumb} />

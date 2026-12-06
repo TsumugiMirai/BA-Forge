@@ -16,6 +16,8 @@ import {
   deckLoad,
   deckSpecs,
   newId,
+  remaining,
+  withCount,
 } from './deckModel'
 import { isDirty, useDecks } from './deckStore'
 import type { Part } from './CardInfo'
@@ -287,9 +289,11 @@ export function DeckEditor({ deck }: { deck: Deck }) {
             chosen={chosen ? { unitId: chosen.unitId, transport: chosen.transport?.unitId ?? null } : null}
             options={options}
             onPick={(p, from) => setShown({ kind: 'pick', pick: p, from, part: from === 'carrier' && p.transport != null ? 'transport' : 'unit' })}
-            onCard={(unitId) => {
+            onCard={(unitId, more) => {
               const card = cardWith(unitId)
-              if (card) showCard(card.id, 'unit')
+              if (!card) return
+              if (more && remaining(db, deck, unitId) > 0) changeCard(withCount(card, card.count + 1))
+              showCard(card.id, 'unit')
             }}
             onAdd={addCard}
             onCarrier={takeCarrier}
