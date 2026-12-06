@@ -11,7 +11,7 @@ const LINK = '#decks='
 
 /** options as a flat [slot, option, slot, option…] list */
 type Options = number[]
-type PackedCard = [unit: number, count: number, options: Options, transport?: number, transportOptions?: Options]
+type PackedCard = [unit: number, count: number, options: Options, transport?: number, transportOptions?: Options, transports?: number]
 
 const pack = (s: VariantSelection): Options => Object.entries(s).flatMap(([k, v]) => [Number(k), v])
 
@@ -24,7 +24,7 @@ function unpack(list: unknown): VariantSelection {
 export function deckCode(deck: Deck): string {
   const cards = deck.cards.map((c): PackedCard =>
     c.transport
-      ? [c.unitId, c.count, pack(c.selection), c.transport.unitId, pack(c.transport.selection)]
+      ? [c.unitId, c.count, pack(c.selection), c.transport.unitId, pack(c.transport.selection), c.transport.count]
       : [c.unitId, c.count, pack(c.selection)],
   )
   const bytes = new TextEncoder().encode(JSON.stringify([deck.name, deck.specs, cards]))
@@ -48,11 +48,11 @@ export function deckFromText(db: GameDb, text: string): Deck | null {
     return cleanDeck(db, {
       name,
       specs,
-      cards: cards.map(([unitId, count, options, transport, transportOptions]) => ({
+      cards: cards.map(([unitId, count, options, transport, transportOptions, transports]) => ({
         unitId,
         count,
         selection: unpack(options),
-        transport: transport ? { unitId: transport, selection: unpack(transportOptions) } : null,
+        transport: transport ? { unitId: transport, selection: unpack(transportOptions), count: transports ?? count } : null,
       })),
     })
   } catch {

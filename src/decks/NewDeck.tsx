@@ -7,7 +7,7 @@ import { t } from '../ui/i18n'
 import type { Deck } from './deckModel'
 import { DECK_CATEGORIES, newId, specName, specOffers, specPoints } from './deckModel'
 import { useDecks } from './deckStore'
-import { PencilIcon, PointBars, SpecIcon, useGameText } from './parts'
+import { PencilIcon, PointBars, SpecIcon, freeName, useGameText } from './parts'
 
 /** the bars' full width, as in the game */
 const BAR_SCALE = 5000
@@ -32,13 +32,6 @@ function specPicture(db: GameDb, spec: SpecializationRow): string | null {
   const offers = specOffers(db, spec.Id)
   const offer = offers.find((o) => o.unit.HUDName === FACE[spec.Id]) ?? offers[offers.length - 1]
   return portraitUrl(offer?.unit.PortraitFileName ?? null)
-}
-
-/** "New battlegroup", or "New battlegroup (2)" when that is taken */
-function freeName(base: string, decks: Deck[]): string {
-  const taken = new Set(decks.map((d) => d.name))
-  if (!taken.has(base)) return base
-  for (let i = 1; ; i++) if (!taken.has(`${base} (${i})`)) return `${base} (${i})`
 }
 
 /** The game's "new battlegroup" screen: a name, a nation and two of its

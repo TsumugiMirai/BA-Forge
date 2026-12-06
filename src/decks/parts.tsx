@@ -7,7 +7,7 @@ import type { GameDb } from '../data/db'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { SpecializationRow } from '../data/types'
 import type { Deck } from './deckModel'
-import { DECK_CATEGORIES, DECK_CATEGORY_KEY, specName } from './deckModel'
+import { DECK_CATEGORY_KEY, specName } from './deckModel'
 import { deckLink } from './share'
 import { promptDialog } from '../ui/dialogs'
 import { showToast } from '../ui/ToastHost'
@@ -64,31 +64,34 @@ export function categoryName(db: GameDb, cat: number, builder = false): string {
 
 /** points per category as bars: what is there in white, what would come on
  *  top in green (the game's "battlegroup size") */
-export function PointBars({ values, scale }: { values: { cat: number; base: number; add?: number; text?: string; state?: string }[]; scale?: number }) {
+export function PointBars({ values, scale }: { values: { cat: number; base: number; add: number }[]; scale: number }) {
   const db = useAppStore((s) => s.db)!
+  const pct = (n: number) => `${Math.min(100, (n / scale) * 100)}%`
   return (
     <div className="ba-bars">
-      {DECK_CATEGORIES.map((cat) => {
-        const v = values.find((x) => x.cat === cat)
-        if (!v) return null
-        const full = scale ?? Math.max(1, v.base)
-        const pct = (n: number) => `${Math.min(100, (n / full) * 100)}%`
-        return (
-          <div key={cat} className={`ba-bar-row ${v.state ?? ''}`}>
-            <div className="ba-bar-name">{categoryName(db, cat)}</div>
-            <div className="ba-bar-line">
-              <div className="ba-bar">
-                <span className="ba-bar-base" style={{ width: pct(v.base) }} />
-                <span className="ba-bar-add" style={{ width: pct(v.add ?? 0) }} />
-              </div>
-              <span className="ba-bar-value">{v.text ?? v.base}</span>
-              <span className="ba-bar-plus">{v.add ? `+${v.add}` : ''}</span>
+      {values.map((v) => (
+        <div key={v.cat}>
+          <div className="ba-bar-name">{categoryName(db, v.cat)}</div>
+          <div className="ba-bar-line">
+            <div className="ba-bar">
+              <span className="ba-bar-base" style={{ width: pct(v.base) }} />
+              <span className="ba-bar-add" style={{ width: pct(v.add) }} />
             </div>
+            <span className="ba-bar-value">{v.base}</span>
+            <span className="ba-bar-plus">{v.add ? `+${v.add}` : ''}</span>
           </div>
-        )
-      })}
+        </div>
+      ))}
     </div>
   )
+}
+
+/** a name no deck has yet: "New battlegroup", else "New battlegroup (1)"… */
+export function freeName(base: string, decks: Deck[]): string {
+  const taken = new Set(decks.map((d) => d.name))
+  const stem = base.replace(/ \(\d+\)$/, '')
+  if (!taken.has(base)) return base
+  for (let i = 1; ; i++) if (!taken.has(`${stem} (${i})`)) return `${stem} (${i})`
 }
 
 /** put a deck's link on the clipboard (or show it, to copy by hand) */

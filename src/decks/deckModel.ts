@@ -4,7 +4,9 @@
 //   in a row as on the game's screen;
 // - a card is a unit offered by one of the two, with its modifications, how
 //   many of it (SpecializationAvailabilities.MaxAvailabilityXp0, shared by
-//   all its cards) and, for infantry, a transport (TransportAvailabilities);
+//   all its cards) and, for infantry, a transport (TransportAvailabilities)
+//   with its own number, at most one per squad; the transports' points count
+//   in the infantry's row (checked against battlegroups made in the game);
 // - a category may go over by 10%, the whole not over Countries.MaxPoints
 //   (the game's own "army builder rule" hint).
 
@@ -17,6 +19,8 @@ import { costNumber } from '../cloud/cloudCards'
 export interface DeckTransport {
   unitId: number
   selection: VariantSelection
+  /** at most the card's own count */
+  count: number
 }
 
 export interface DeckCard {
@@ -214,14 +218,19 @@ export function unitVariant(db: GameDb, unitId: number, selection: VariantSelect
 
 // ── Points ───────────────────────────────────────────────────────────────
 
-/** one unit of the card, its transport included */
-export function cardUnitCost(db: GameDb, card: DeckCard): number {
-  const own = unitVariant(db, card.unitId, card.selection).cost
-  return own + (card.transport ? unitVariant(db, card.transport.unitId, card.transport.selection).cost : 0)
+/** a card's points, its transports included */
+export function cardCost(db: GameDb, card: DeckCard): number {
+  const t = card.transport
+  return (
+    unitVariant(db, card.unitId, card.selection).cost * card.count +
+    (t ? unitVariant(db, t.unitId, t.selection).cost * t.count : 0)
+  )
 }
 
-export function cardCost(db: GameDb, card: DeckCard): number {
-  return cardUnitCost(db, card) * card.count
+/** a card with another number of units (no more transports than that) */
+export function withCount(card: DeckCard, count: number): DeckCard {
+  const t = card.transport
+  return { ...card, count, transport: t && t.count > count ? { ...t, count } : t }
 }
 
 export function cardCategory(db: GameDb, card: DeckCard): number {
@@ -274,6 +283,11 @@ function cleanSelection(db: GameDb, unitId: number, raw: unknown): VariantSelect
   return out
 }
 
+/** a number read from outside, as a count from 1 to `max` */
+function whole(n: unknown, max: number): number {
+  return Math.min(max, Math.max(1, Math.round(Number(n)) || 1))
+}
+
 /** A deck read from outside, with whatever the game data does not know (or
  *  the rules do not allow) left out; null when it is no deck at all. */
 export function cleanDeck(db: GameDb, raw: unknown): Deck | null {
@@ -301,12 +315,16 @@ export function cleanDeck(db: GameDb, raw: unknown): Deck | null {
     const carrier = t ? offer.transports.find((u) => u.Id === t.unitId) : undefined
     const id = typeof c.id === 'string' && c.id && !ids.has(c.id) ? c.id : newId()
     ids.add(id)
+    const count = whole(c.count, room)
     deck.cards.push({
       id,
       unitId: c.unitId,
-      count: Math.min(room, Math.max(1, Math.round(Number(c.count)) || 1)),
+      count,
       selection: cleanSelection(db, c.unitId, c.selection),
-      transport: t && carrier ? { unitId: carrier.Id, selection: cleanSelection(db, carrier.Id, t.selection) } : null,
+      transport:
+        t && carrier
+          ? { unitId: carrier.Id, selection: cleanSelection(db, carrier.Id, t.selection), count: whole(t.count ?? count, count) }
+          : null,
     })
   }
   return deck

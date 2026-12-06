@@ -8,6 +8,7 @@ import { t } from '../ui/i18n'
 import type { Deck } from './deckModel'
 import {
   DECK_CATEGORIES,
+  MAX_ROW_SLOTS,
   categoryCards,
   categoryLoad,
   deckCountryId,
@@ -19,7 +20,7 @@ import {
 } from './deckModel'
 import { deckFromText } from './share'
 import { useDecks } from './deckStore'
-import { PointBars, Silhouette, SpecIcon, StarIcon, shareDeck, useGameText } from './parts'
+import { Silhouette, SpecIcon, StarIcon, categoryName, freeName, shareDeck, useGameText } from './parts'
 
 /** The list of battlegroups (the game's 卡组列表), with the chosen one's
  *  content and points beside it. */
@@ -156,38 +157,64 @@ export function DeckList({ onNew }: { onNew(): void }) {
                 <button className="ba-list-name" onClick={() => select(d.id)}>
                   {d.name}
                 </button>
+                {d.id === selectedId && (
+                  <span className="ba-list-actions" onDoubleClick={(e) => e.stopPropagation()}>
+                    <RowAction icon="modify" label={g('ui_actionbutton_hint_modifydeck', 'Modify battlegroup')} onClick={() => edit(d)} />
+                    <RowAction icon="share" label={g('ui_actionbutton_hint_sharedeck', 'Share battlegroup')} onClick={() => void shareDeck(d)} />
+                    <RowAction
+                      icon="clone"
+                      label={g('ui_actionbutton_hint_clonedeck', 'Clone battlegroup')}
+                      onClick={() =>
+                        keep({ ...structuredClone(d), id: newId(), name: freeName(d.name, decks), favorite: false, updatedAt: Date.now() })
+                      }
+                    />
+                    <RowAction icon="delete" label={g('ui_actionbutton_hint_deletedeck', 'Delete battlegroup')} onClick={() => void removeDeck(d)} />
+                  </span>
+                )}
               </div>
             )
           })}
         </div>
       </section>
 
-      {selected && (
-        <section className="ba-frame ba-preview">
-          <DeckPreview deck={selected} />
-          <div className="ba-preview-actions">
-            <button className="main" onClick={() => edit(selected)}>
-              {g('ui_actionbutton_hint_modifydeck', 'Modify battlegroup')}
-            </button>
-            <button onClick={() => void shareDeck(selected)}>{g('ui_actionbutton_hint_sharedeck', 'Share battlegroup')}</button>
-            <button
-              onClick={() => keep({ ...structuredClone(selected), id: newId(), name: `${selected.name} (2)`, favorite: false, updatedAt: Date.now() })}
-            >
-              {g('ui_actionbutton_hint_clonedeck', 'Clone battlegroup')}
-            </button>
-            <button onClick={() => void removeDeck(selected)}>{g('ui_actionbutton_hint_deletedeck', 'Delete battlegroup')}</button>
-          </div>
-        </section>
-      )}
+      {selected && <DeckPreview deck={selected} onEdit={() => edit(selected)} onClose={() => select(null)} />}
     </div>
   )
 }
 
-function DeckPreview({ deck }: { deck: Deck }) {
+const ACTION_ICON = {
+  modify:
+    'M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7ZM10.3 2h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9L2 14.3v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8Z',
+  share: 'M18 2.5a3.2 3.2 0 1 1-2.5 5.2L9 11a3.3 3.3 0 0 1 0 2l6.5 3.3a3.2 3.2 0 1 1-.7 1.5L8.200 14.600a3.2 3.2 0 1 1 0-5.2l6.600-3.200A3.200 3.200 0 0 1 18 2.500Z',
+  clone: 'M8 6h12v16H8ZM4 2h12v2.500H6.500V18H4Z',
+  delete: 'M9 2h6l1 2h5v2.500H3V4h5ZM4.500 8h15L18.500 22h-13ZM8.500 11v8h1.600v-8ZM11.200 11v8h1.600v-8ZM13.900 11v8h1.600v-8Z',
+}
+
+function RowAction({ icon, label, onClick }: { icon: keyof typeof ACTION_ICON; label: string; onClick(): void }) {
+  return (
+    <button
+      title={label}
+      aria-label={label}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+        <path fill="currentColor" fillRule="evenodd" d={ACTION_ICON[icon]} />
+      </svg>
+    </button>
+  )
+}
+
+/** the chosen battlegroup beside the list: every card, row by row */
+function DeckPreview({ deck, onEdit, onClose }: { deck: Deck; onEdit(): void; onClose(): void }) {
   const db = useAppStore((s) => s.db)!
+  const lang = useAppStore((s) => s.lang)
   const g = useGameText()
-  const load = deckLoad(db, deck)
+  const total = deckLoad(db, deck)
   const status = deckStatus(db, deck)
+  const country = db.countries.get(deckCountryId(db, deck) ?? -1)
   const text = {
     ok: g('ui_arsenal_deckpreview_ok', 'This battlegroup is valid.'),
     incomplete: g('ui_arsenal_deckpreview_incomplete', 'This battlegroup is incomplete.'),
@@ -195,42 +222,75 @@ function DeckPreview({ deck }: { deck: Deck }) {
   }[status]
 
   return (
-    <div className="ba-preview-body">
-      <div className="ba-preview-title">
+    <section className="ba-preview">
+      <div className="ba-frame ba-preview-head">
+        <img className="ba-flag" src={flagUrl(country?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
         {deckSpecs(db, deck).map((s) => (
           <SpecIcon key={s.Id} spec={s} />
         ))}
-        <span>{deck.name}</span>
+        <span className="ba-head-line" />
+        <span className="ba-head-name">{deck.name}</span>
+        <button className="ba-preview-x" title={t(lang, 'close')} aria-label={t(lang, 'close')} onClick={onClose}>
+          ×
+        </button>
       </div>
-      <div className={`ba-preview-status ${status}`}>{text}</div>
-      <div className="ba-preview-total">
-        {g('ui_units_shop_total', 'Total')} <b>{load.used}/{load.cap}</b>
-      </div>
-      <h3>{g('ui_arsenal_newdeck_deck_size', 'Battlegroup size')}</h3>
-      <div className="ba-preview-cats">
+      <div className="ba-frame ba-preview-body">
         {DECK_CATEGORIES.map((cat) => {
           const row = categoryLoad(db, deck, cat)
+          const cards = categoryCards(db, deck, cat)
           return (
-            <div key={cat} className="ba-preview-cat">
-              <PointBars
-                scale={row.cap || 1}
-                values={[{ cat, base: row.used, text: `${row.used}/${row.cap}`, state: row.state }]}
-              />
-              <div className="ba-preview-units">
-                {categoryCards(db, deck, cat).map((c) => {
-                  const v = unitVariant(db, c.unitId, c.selection)
-                  return (
-                    <span key={c.id} className="ba-preview-unit" title={`${v.name} ×${c.count}`}>
-                      <Silhouette file={v.thumb} />
-                      <i>×{c.count}</i>
-                    </span>
-                  )
-                })}
+            <div key={cat} className="ba-mini-row">
+              <div className={`ba-row-label ${row.state}`}>
+                <b>{categoryName(db, cat, true)}</b>
+                <span>
+                  {row.used}/{row.cap}
+                </span>
               </div>
+              {Array.from({ length: MAX_ROW_SLOTS }, (_, i) => {
+                const c = cards[i]
+                return c ? (
+                  <MiniCard key={c.id} card={c} onOpen={onEdit} />
+                ) : (
+                  <button key={i} className="ba-mini-empty" aria-label={g('ui_actionbutton_hint_modifydeck', 'Modify battlegroup')} onClick={onEdit}>
+                    +
+                  </button>
+                )
+              })}
             </div>
           )
         })}
+        <div className="ba-mini-total">
+          <div className={`ba-row-label ${total.state}`}>
+            <b>{g('ui_units_shop_total', 'Total')}</b>
+            <span>
+              {total.used}/{total.cap}
+            </span>
+          </div>
+          <div className={`ba-preview-status ${status}`}>{text}</div>
+        </div>
       </div>
-    </div>
+    </section>
+  )
+}
+
+function MiniCard({ card, onOpen }: { card: Deck['cards'][number]; onOpen(): void }) {
+  const db = useAppStore((s) => s.db)!
+  const v = unitVariant(db, card.unitId, card.selection)
+  const carrier = card.transport ? unitVariant(db, card.transport.unitId, card.transport.selection) : null
+  return (
+    <button className="ba-mini" title={carrier ? `${v.name}\n${carrier.name}` : v.name} onClick={onOpen}>
+      <span className="ba-mini-line">
+        <span>x{card.count}</span>
+        <i>{v.cost}</i>
+      </span>
+      <Silhouette file={v.thumb} />
+      {carrier && (
+        <span className="ba-mini-line carrier">
+          <span>x{card.transport!.count}</span>
+          <Silhouette file={carrier.thumb} />
+          <i>{carrier.cost}</i>
+        </span>
+      )}
+    </button>
   )
 }
