@@ -86,7 +86,7 @@ function useRunning(targets: number[], ms: number): number[] {
 }
 
 /** how long the bars take to their new length */
-const BAR_MS = 450
+const BAR_MS = 350
 
 /** points per category as bars: what is there in white, what would come on
  *  top in green (the game's "battlegroup size"); they run to their length */
