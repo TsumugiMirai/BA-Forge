@@ -27,6 +27,10 @@
 .ba-page button { background: none; border: none; padding: 0; cursor: pointer; }
 .ba-page button:disabled { cursor: default; }
 .ba-page button:focus-visible, .ba-page input:focus-visible { outline: 1px solid var(--ba-orange); outline-offset: 2px; }
+/* cards, units and emblems have a frame of their own when pointed at or chosen:
+   the keyboard's ring lies on it, and a chosen one needs no second */
+.ba-page :is(.ba-face, .ba-card-main, .ba-slot, .ba-new-specs button, .ba-option):focus-visible { outline: 1px solid var(--ba-text); outline-offset: -1px; }
+.ba-page :is(.picked, .ba-option.active, .ba-card.active .ba-card-main):focus-visible { outline: none; }
 
 .ba-backdrop {
   position: absolute;

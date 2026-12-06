@@ -158,6 +158,7 @@
 }
 .armory-tile:hover { background: rgba(255, 255, 255, 0.05); }
 .armory-tile.active { background: rgba(232, 178, 58, 0.08); border-color: #e8b23a; }
+.armory-tile.active:focus-visible { outline: none; } /* its own frame is enough */
 .armory-tile-cost {
   position: absolute;
   top: 4px;
