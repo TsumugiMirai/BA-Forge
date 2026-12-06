@@ -36,7 +36,7 @@ export function Silhouette({ file, className = '' }: { file: string | null; clas
 export function PencilIcon() {
   return (
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-      <path fill="none" stroke="currentColor" strokeWidth="1.6" d="M6 17l1-4L17 3l3 3L10 16l-4 1ZM4 21h16" />
+      <path fill="currentColor" d="M4.5 17.5l1-4.2 9.3-9.3 3.2 3.2-9.3 9.3zM15.7 3.1l1.6-1.6a1.2 1.2 0 0 1 1.7 0l1.5 1.5a1.2 1.2 0 0 1 0 1.7l-1.6 1.6zM1.5 20.6h21v2h-21z" />
     </svg>
   )
 }

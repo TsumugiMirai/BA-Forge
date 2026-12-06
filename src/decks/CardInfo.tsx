@@ -36,7 +36,14 @@ export function CardInfo({ deck, card, part, onChange, onRemove, onAdd, swaps }:
   const [open, setOpen] = useState<string | null>(null)
   const { transport } = card
   const shown = part === 'transport' && transport ? transport : card
-  const model = useMemo(() => resolveCard(db, shown.unitId, shown.selection), [db, shown.unitId, shown.selection])
+  const model = useMemo(() => {
+    const card = resolveCard(db, shown.unitId, shown.selection)
+    // the sides in the site's language, as in the game
+    const side = (key: string, name: string) => db.locOr(`ui_infocard_armor_${key}`, name)
+    const armorLabels = { front: side('front', 'Front'), sides: side('side', 'Sides'), rear: side('rear', 'Rear'), top: side('top', 'Top') }
+    return { ...card, armorLabels }
+    // (`lang`: the texts change within the same db)
+  }, [db, lang, shown.unitId, shown.selection])
   const slots = useMemo(() => gameModSlots(db, shown.unitId, shown.selection), [db, shown.unitId, shown.selection])
 
   const pickOption = (slot: string, option: string) => {

@@ -102,7 +102,7 @@ export function LinkIcon() {
 
 /** the small round buttons on a chosen card's frame */
 function Round({ kind, label, disabled, onClick }: { kind: 'minus' | 'plus' | 'remove'; label: string; disabled?: boolean; onClick(): void }) {
-  const sign = { minus: 'M4 8h8', plus: 'M4 8h8M8 4v8', remove: 'M5 5l6 6M11 5l-6 6' }[kind]
+  const sign = { minus: 'M3.5 8h9', plus: 'M3.5 8h9M8 3.5v9', remove: 'M4.5 4.5l7 7M11.5 4.5l-7 7' }[kind]
   return (
     <button className={`ba-round ${kind}`} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
       <svg viewBox="0 0 16 16" aria-hidden="true">
