@@ -784,6 +784,10 @@ textarea:focus-visible,
 .armory-search:has(:focus-visible) {
   border-color: #e8b23a;
 }
+/* …only while moving with Tab (ui/focusRing.ts) */
+:root:not(.tabbing) :is(button, a, [tabindex]):focus-visible {
+  outline: none !important;
+}
 .exporting *:focus-visible {
   outline: none;
 }

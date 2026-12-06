@@ -10,8 +10,11 @@ import { AccountDialog } from './auth/AccountDialog'
 import { DialogHost } from './ui/dialogs'
 import { ToastHost, showToast } from './ui/ToastHost'
 import { captureSharedDeck } from './decks/deckStore'
+import { ringsOnlyWhileTabbing } from './ui/focusRing'
 import { t } from './ui/i18n'
 import './app.css'
+
+ringsOnlyWhileTabbing()
 
 // a shared battlegroup's link: read before the address follows the page
 captureSharedDeck()

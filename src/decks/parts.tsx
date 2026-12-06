@@ -1,6 +1,6 @@
 // Pieces the army builder's screens share.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { specIconUrl, thumbnailUrl } from '../assets'
 import { useAppStore } from '../state/store'
 import type { GameDb } from '../data/db'
@@ -62,26 +62,57 @@ export function categoryName(db: GameDb, cat: number, builder = false): string {
   return db.locOr(builder ? DECK_CATEGORY_KEY[cat] : UnitCategoryLocKey[cat], UnitCategoryType[cat] ?? '')
 }
 
+/** Numbers that run from what they last were (at first 0) to `targets`. */
+function useRunning(targets: number[], ms: number): number[] {
+  const [shown, setShown] = useState(() => targets.map(() => 0))
+  const now = useRef(shown)
+  const key = targets.join()
+  useEffect(() => {
+    const to = key.split(',').map(Number)
+    const from = now.current
+    const start = performance.now()
+    let frame = 0
+    const step = (time: number) => {
+      const t = Math.min(1, Math.max(0, (time - start) / ms))
+      const eased = 1 - (1 - t) ** 3
+      now.current = to.map((n, i) => Math.round((from[i] ?? 0) + (n - (from[i] ?? 0)) * eased))
+      setShown(now.current)
+      if (t < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [key, ms])
+  return shown
+}
+
+/** how long the bars take to their new length */
+const BAR_MS = 450
+
 /** points per category as bars: what is there in white, what would come on
- *  top in green (the game's "battlegroup size") */
+ *  top in green (the game's "battlegroup size"); they run to their length */
 export function PointBars({ values, scale }: { values: { cat: number; base: number; add: number }[]; scale: number }) {
   const db = useAppStore((s) => s.db)!
+  const count = values.length
+  const running = useRunning([...values.map((v) => v.base), ...values.map((v) => v.add)], BAR_MS)
   const pct = (n: number) => `${Math.min(100, (n / scale) * 100)}%`
   return (
     <div className="ba-bars">
-      {values.map((v) => (
-        <div key={v.cat}>
-          <div className="ba-bar-name">{categoryName(db, v.cat)}</div>
-          <div className="ba-bar-line">
-            <div className="ba-bar">
-              <span className="ba-bar-base" style={{ width: pct(v.base) }} />
-              <span className="ba-bar-add" style={{ width: pct(v.add) }} />
+      {values.map((v, i) => {
+        const [base, add] = [running[i] ?? 0, running[count + i] ?? 0]
+        return (
+          <div key={v.cat}>
+            <div className="ba-bar-name">{categoryName(db, v.cat)}</div>
+            <div className="ba-bar-line">
+              <div className="ba-bar">
+                <span className="ba-bar-base" style={{ width: pct(base) }} />
+                <span className="ba-bar-add" style={{ width: pct(add) }} />
+              </div>
+              <span className="ba-bar-value">{base}</span>
+              <span className="ba-bar-plus">{add ? `+${add}` : ''}</span>
             </div>
-            <span className="ba-bar-value">{v.base}</span>
-            <span className="ba-bar-plus">{v.add ? `+${v.add}` : ''}</span>
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
