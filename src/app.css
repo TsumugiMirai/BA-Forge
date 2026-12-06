@@ -707,6 +707,7 @@ body {
 .mods-option-name { flex: 1; min-width: 0; }
 .mods-icon { flex: none; width: 22px; height: 22px; object-fit: contain; opacity: 0.9; }
 .mods-icon.wide { width: 56px; transform: scaleX(-1); }
+.mods-icon.as-is { transform: none; }
 
 .card-category { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8b98a5; }
 .card-category select {

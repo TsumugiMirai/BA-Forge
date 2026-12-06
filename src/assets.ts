@@ -63,6 +63,19 @@ export function weaponIconUrl(name: string | null): string | null {
   return `${BASE}assets/weapons/${enc(WEAPON_ICON_FIXES[name] ?? name)}.${IMG}`
 }
 
+const OPTIONS = `${ASSETS}options/`
+
+/** Pictures of modification options; Options.OptionPicture, e.g. "ARMOR2". */
+export function optionPictureUrl(name: string): string {
+  return `${OPTIONS}${enc(name)}.${IMG}`
+}
+
+/** An option picture is drawn as it is shown ("x4" on it), while weapon
+ *  silhouettes are mirrored. */
+export function isOptionPicture(url: string | null): boolean {
+  return !!url && url.startsWith(OPTIONS)
+}
+
 /** Ammo silhouettes; Ammunitions.HUDIcon, e.g. "AMMO_TOW_2A". */
 export function ammoIconUrl(name: string | null): string | null {
   if (!name) return null
@@ -80,6 +93,13 @@ export function flagUrl(name: string | null): string | null {
 /** Specialization emblems; Specializations.Icon, e.g. "SPEC_RU_VDV". */
 export function specIconUrl(name: string | null): string | null {
   return name ? `${BASE}assets/specs/${enc(name)}.${IMG}` : null
+}
+
+/** The picture of a specialization; Specializations.Illustration, e.g.
+ *  "RU_SPEC_VDV" (one DLC's is a whole path). */
+export function specIllustrationUrl(name: string | null): string | null {
+  const file = name?.split('/').pop()?.replace(/\.png$/i, '')
+  return file ? `${BASE}assets/specs/illustrations/${enc(file)}.webp` : null
 }
 
 // These DLC3 rows store bare names instead of exported directory paths.

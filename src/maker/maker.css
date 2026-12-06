@@ -99,6 +99,7 @@
 .mods-icon-btn:hover { border-color: #e8b23a; }
 .mods-icon-btn img { width: 100%; height: 100%; object-fit: contain; }
 .mods-icon-btn.wide img { transform: scaleX(-1); }
+.mods-icon-btn.as-is img { transform: none; }
 .mods-x {
   flex: none;
   background: none;

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { iconUrl } from '../assets'
+import { iconUrl, isOptionPicture } from '../assets'
 import { t } from './i18n'
 import { useAppStore } from '../state/store'
 
@@ -88,5 +88,5 @@ export function ModificationsPanel({
 function ModIcon({ src, wide }: { src: string | null; wide?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null)
   if (!src || failed === src) return <span className={`mods-icon ${wide ? 'wide' : ''}`} />
-  return <img className={`mods-icon ${wide ? 'wide' : ''}`} src={src} alt="" onError={() => setFailed(src)} />
+  return <img className={`mods-icon ${wide ? 'wide' : ''} ${isOptionPicture(src) ? 'as-is' : ''}`} src={src} alt="" onError={() => setFailed(src)} />
 }

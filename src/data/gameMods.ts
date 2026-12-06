@@ -7,11 +7,28 @@ import { fillMissileFlags, resolveCard } from './resolve'
 import type { ModSlot } from '../ui/ModificationsPanel'
 import type { BaseGroup, CardModel, CardModSlot, WeaponModel } from '../card/model'
 import { BASE_FIELDS, BASE_GROUPS } from '../card/model'
-import { iconUrl, weaponIconUrl } from '../assets'
-import { OPTION_ICON_FILES } from './optionIcons'
+import { iconUrl, optionPictureUrl, weaponIconUrl } from '../assets'
+import { OPTION_ICON_FILES, OPTION_PICTURE_FIXES, OPTION_PICTURES } from './optionIcons'
 
-/** Modifications.Type of armor slots */
-const ARMOR_SLOT = 5
+/** slot icons by Modifications.Type, as in the game */
+const SLOT_ICONS: Record<number, string> = {
+  1: 'Modification Upgrade Slot Icon',
+  2: 'Modification System Slot Icon',
+  3: 'Modification Weapon Slot Icon',
+  4: 'Modification Sensor Slot Icon',
+  5: 'Modification Armor Slot Icon',
+  6: 'Modification System Slot Icon',
+  7: 'Modification Upgrade Slot Icon',
+}
+
+/** an option's picture: its URL and as a card stores it (maker/ModsEditor) */
+function optionIcon(name: string | null): { icon: string | null; iconRef: string | null } {
+  const weapon = name ? OPTION_ICON_FILES[name] : undefined
+  if (weapon) return { icon: weaponIconUrl(weapon), iconRef: `weapon:${weapon}` }
+  const picture = name ? (OPTION_PICTURE_FIXES[name] ?? name) : ''
+  if (OPTION_PICTURES.has(picture)) return { icon: optionPictureUrl(picture), iconRef: `option:${picture}` }
+  return { icon: null, iconRef: null }
+}
 
 /** Prettify unresolved localization keys like "Custom_Option_Default". */
 export function prettyModName(s: string): string {
@@ -129,8 +146,7 @@ export function gameModSlots(db: GameDb, unitId: number, selection: VariantSelec
   return mods.map((mod) => {
     const opts = [...(db.modificationOptions.get(mod.Id) ?? [])].sort((a, b) => a.Order - b.Order || a.Id - b.Id)
     const current = selection[mod.Id] ?? (opts.find((o) => o.IsDefault) ?? opts[0])?.Id
-    const file = (name: string | null) => (name ? OPTION_ICON_FILES[name] : undefined)
-    const slotIcon = mod.Type === ARMOR_SLOT ? 'Modification Armor Slot Icon' : 'Modification Icon'
+    const slotIcon = SLOT_ICONS[mod.Type] ?? 'Modification Icon'
     return {
       key: String(mod.Id),
       name: prettyModName(db.loc(mod.UIName)),
@@ -141,8 +157,7 @@ export function gameModSlots(db: GameDb, unitId: number, selection: VariantSelec
         key: String(o.Id),
         name: prettyModName(db.loc(o.UIName) || o.Name || `Option ${o.Id}`),
         cost: o.Cost,
-        icon: file(o.OptionPicture) ? weaponIconUrl(file(o.OptionPicture)!) : null,
-        iconRef: file(o.OptionPicture) ? `weapon:${file(o.OptionPicture)}` : null,
+        ...optionIcon(o.OptionPicture),
       })),
     }
   })
