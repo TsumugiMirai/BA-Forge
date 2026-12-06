@@ -29,6 +29,18 @@ function write(key: string, value: unknown): boolean {
   }
 }
 
+/** the game data, to read kept decks with */
+let gameDb: GameDb | null = null
+
+/** The decks as kept right now. Another tab of the site may have changed them,
+ *  so every change starts from these, not from what this tab last saw
+ *  (`seen`, which is all there is when the browser keeps nothing). */
+function keptDecks(seen: Deck[]): Deck[] {
+  const raw = read(DECKS_KEY)
+  const db = gameDb
+  return db && Array.isArray(raw) ? raw.map((d) => cleanDeck(db, d)).filter((d): d is Deck => !!d) : seen
+}
+
 const content = (d: Deck) => JSON.stringify([d.name, d.specs, d.cards])
 
 interface DeckState {
@@ -58,8 +70,12 @@ export const useDecks = create<DeckState>((set, get) => ({
 
   load(db) {
     if (get().loaded) return
-    const raw = read(DECKS_KEY)
-    const decks = (Array.isArray(raw) ? raw : []).map((d) => cleanDeck(db, d)).filter((d): d is Deck => !!d)
+    gameDb = db
+    const decks = keptDecks([])
+    // decks saved, changed or deleted in another tab
+    window.addEventListener('storage', (e) => {
+      if (e.key === DECKS_KEY || e.key === null) set((s) => ({ decks: keptDecks(s.decks) }))
+    })
     const draft = cleanDeck(db, read(DRAFT_KEY))
     set({ loaded: true, decks, editing: draft, selectedId: decks[0]?.id ?? null })
   },
@@ -69,15 +85,15 @@ export const useDecks = create<DeckState>((set, get) => ({
   },
 
   put(deck) {
-    const { decks } = get()
+    const decks = keptDecks(get().decks)
     const next = decks.some((d) => d.id === deck.id) ? decks.map((d) => (d.id === deck.id ? deck : d)) : [...decks, deck]
     set({ decks: next, selectedId: deck.id })
     return write(DECKS_KEY, next)
   },
 
   remove(id) {
-    const { decks, selectedId } = get()
-    const next = decks.filter((d) => d.id !== id)
+    const { selectedId, decks } = get()
+    const next = keptDecks(decks).filter((d) => d.id !== id)
     set({ decks: next, selectedId: selectedId === id ? (next[0]?.id ?? null) : selectedId })
     write(DECKS_KEY, next)
   },
