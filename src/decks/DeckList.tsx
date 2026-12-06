@@ -125,7 +125,7 @@ export function DeckList({ onNew }: { onNew(): void }) {
           {shown.length === 0 && <div className="ba-list-empty">{t(lang, decks.length === 0 ? 'deckEmpty' : 'deckNoMatch')}</div>}
           {shown.map((d) => {
             const country = db.countries.get(deckCountryId(db, d) ?? -1)
-            const invalid = deckStatus(db, d) === 'invalid'
+            const status = deckStatus(db, d)
             return (
               <div
                 key={d.id}
@@ -133,9 +133,20 @@ export function DeckList({ onNew }: { onNew(): void }) {
                 onClick={() => select(d.id)}
                 onDoubleClick={() => edit(d)}
               >
-                <span className="ba-col-flag">
+                <span className={`ba-col-flag ${status}`}>
                   <img src={flagUrl(country?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
-                  {invalid && <span className="ba-warn" title={g('ui_arsenal_deckpreview_invalid', 'Points limit exceeded')}>!</span>}
+                  {status !== 'ok' && (
+                    <span
+                      className={`ba-warn ${status}`}
+                      title={
+                        status === 'invalid'
+                          ? g('ui_arsenal_deckpreview_invalid', 'Points limit exceeded.')
+                          : g('ui_arsenal_deckpreview_incomplete', 'This battlegroup is incomplete.')
+                      }
+                    >
+                      !
+                    </span>
+                  )}
                 </span>
                 <button
                   className="ba-star"

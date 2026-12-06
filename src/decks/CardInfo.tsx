@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { chromeUrl, isOptionPicture, thumbnailUrl } from '../assets'
+import { isOptionPicture } from '../assets'
 import type { VariantSelection } from '../data/resolve'
 import { resolveCard } from '../data/resolve'
 import { gameModSlots } from '../data/gameMods'
@@ -9,24 +9,24 @@ import { CardView } from '../card/cardContext'
 import { ScaledCard } from '../ui/ScaledCard'
 import { t } from '../ui/i18n'
 import type { Deck, DeckCard } from './deckModel'
-import { offerOf, remaining, unitVariant, withCount } from './deckModel'
+import { remaining, unitVariant, withCount } from './deckModel'
 import { useGameText } from './parts'
 
 /** a card's unit, or the transport it comes with */
 export type Part = 'unit' | 'transport'
 
 /** The chosen card, as in the game: its unit's (or transport's) info card and
- *  below it the modifications, the transport first. */
-export function CardInfo({ deck, card, part, onPart, onChange, onRemove, onAdd }: {
+ *  below it the modifications. */
+export function CardInfo({ deck, card, part, onChange, onRemove, onAdd, swaps }: {
   deck: Deck
   card: DeckCard
   part: Part
-  onPart(part: Part): void
   onChange(card: DeckCard): void
   onRemove?(): void
-  /** the card is not in the battlegroup yet: put it there (no counts or
-   *  transport to choose here; those come with the list it was picked from) */
+  /** the card is only picked from the list: put it into the battlegroup */
   onAdd?(): void
+  /** …or rather give its transport to the squad already there */
+  swaps?: boolean
 }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
@@ -38,21 +38,10 @@ export function CardInfo({ deck, card, part, onPart, onChange, onRemove, onAdd }
   const shown = part === 'transport' && transport ? transport : card
   const model = useMemo(() => resolveCard(db, shown.unitId, shown.selection), [db, shown.unitId, shown.selection])
   const slots = useMemo(() => gameModSlots(db, shown.unitId, shown.selection), [db, shown.unitId, shown.selection])
-  const carriers = onAdd ? [] : (offerOf(db, deck, card.unitId)?.transports ?? [])
 
   const pickOption = (slot: string, option: string) => {
     const selection: VariantSelection = { ...shown.selection, [Number(slot)]: Number(option) }
     onChange(shown === card ? { ...card, selection } : { ...card, transport: { ...transport!, selection } })
-  }
-  const pickCarrier = (key: string) => {
-    if (key === 'foot') {
-      onChange({ ...card, transport: null })
-      onPart('unit')
-    } else {
-      const unitId = Number(key)
-      if (unitId !== transport?.unitId) onChange({ ...card, transport: { unitId, selection: {}, count: card.count } })
-      onPart('transport')
-    }
   }
 
   // Esc closes an open option list before it closes the card
@@ -68,22 +57,6 @@ export function CardInfo({ deck, card, part, onPart, onChange, onRemove, onAdd }
   }, [open])
 
   const rows: OptionRowData[] = []
-  if (carriers.length > 0)
-    rows.push({
-      key: 'transport',
-      name: t(lang, 'deckTransport'),
-      icon: chromeUrl('On Foot Icon'),
-      silhouette: true,
-      current: transport ? String(transport.unitId) : 'foot',
-      options: [
-        { key: 'foot', name: g('ui_deck_unit_on_foot', 'On foot'), cost: 0, icon: chromeUrl('On Foot Icon') },
-        ...carriers.map((u) => {
-          const v = unitVariant(db, u.Id, transport?.unitId === u.Id ? transport.selection : {})
-          return { key: String(u.Id), name: v.name, cost: v.cost, icon: thumbnailUrl(v.thumb) }
-        }),
-      ],
-      onPick: pickCarrier,
-    })
   for (const s of slots)
     rows.push({
       key: s.key,
@@ -100,7 +73,7 @@ export function CardInfo({ deck, card, part, onPart, onChange, onRemove, onAdd }
       <div className="ba-info-bar">
         {onAdd ? (
           <button className="ba-link" onClick={onAdd}>
-            + {t(lang, 'deckAdd')}
+            {swaps ? t(lang, 'deckSwap') : `+ ${t(lang, 'deckAdd')}`}
           </button>
         ) : (
           <>
@@ -176,8 +149,6 @@ interface OptionRowData {
   key: string
   name: string
   icon: string | null
-  /** the icons are arsenal silhouettes */
-  silhouette?: boolean
   current: string
   options: { key: string; name: string; cost: number; icon: string | null; weapon?: boolean; wide?: boolean }[]
   onPick(key: string): void
@@ -190,11 +161,11 @@ function OptionRow({ row, open, onOpen }: { row: OptionRowData; open: boolean; o
   const current = row.options.find((o) => o.key === row.current) ?? row.options[0]
   const signed = (n: number) => (n >= 0 ? `+${n}` : String(n))
   const iconClass = (o: OptionRowData['options'][number]) =>
-    `ba-option-icon ${row.silhouette || o.wide ? 'wide' : ''} ${o.weapon ? 'weapon' : ''}`
+    `ba-option-icon ${o.wide ? 'wide' : ''} ${o.weapon ? 'weapon' : ''}`
   return (
     <div className={`ba-option-row ${open ? 'open' : ''}`}>
       <button className="ba-option-head" aria-expanded={open} onClick={() => onOpen(!open)}>
-        {row.icon && <img className={row.silhouette ? 'wide' : ''} src={row.icon} alt="" />}
+        {row.icon && <img src={row.icon} alt="" />}
         <span className="ba-option-slot">{row.name}</span>
         <span className="ba-option-current">{current?.name}</span>
         <span className="ba-option-cost">{signed(current?.cost ?? 0)}</span>

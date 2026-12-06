@@ -14,6 +14,9 @@ export interface Pick {
   transport: number | null
 }
 
+/** the tile a unit was picked by */
+export type PickedFrom = 'unit' | 'carrier'
+
 /** modifications chosen for units of the list, by unit, and for transports by
  *  the squad they carry and their own unit (pickKey) */
 export type PickOptions = Record<string, VariantSelection>
@@ -24,16 +27,21 @@ export function pickKey(unitId: number, transport?: number): string {
 
 /** Below an open category, as in the game: a line per squad with the
  *  transports it can take, then vehicles, then aircraft. Clicking one shows
- *  its card; clicking the shown one again puts it into the battlegroup. */
-export function UnitPicker({ deck, cat, picked, chosen, options, onPick, onAdd }: {
+ *  its card; clicking the shown one again puts it into the battlegroup, or,
+ *  for a transport (or going on foot) of a squad already there, gives that
+ *  squad this transport. */
+export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, onAdd, onCarrier }: {
   deck: Deck
   cat: number
   picked: Pick | null
+  /** whether it was picked by its own tile or by a transport's */
+  from: PickedFrom | null
   /** what the chosen card of the battlegroup is made of, framed here too */
   chosen: Pick | null
   options: PickOptions
-  onPick(pick: Pick, part: 'unit' | 'transport'): void
+  onPick(pick: Pick, from: PickedFrom): void
   onAdd(pick: Pick): void
+  onCarrier(pick: Pick): void
 }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
@@ -45,7 +53,8 @@ export function UnitPicker({ deck, cat, picked, chosen, options, onPick, onAdd }
     .filter((list) => list.length > 0)
   const full = categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)
 
-  const face = (o: DeckOffer, pick: Pick, isPicked: boolean) => {
+  const face = (o: DeckOffer, pick: Pick) => {
+    const isPicked = picked?.unitId === o.unit.Id
     const left = remaining(db, deck, o.unit.Id)
     const taken = deck.cards.some((c) => c.unitId === o.unit.Id)
     const v = unitVariant(db, o.unit.Id, options[pickKey(o.unit.Id)] ?? {})
@@ -54,8 +63,8 @@ export function UnitPicker({ deck, cat, picked, chosen, options, onPick, onAdd }
         count={`${left}/${o.max}`}
         variant={v}
         className={`${isPicked || chosen?.unitId === o.unit.Id ? 'picked' : ''} ${taken ? 'taken' : ''} ${left === 0 || full ? 'spent' : ''}`}
-        title={isPicked && left > 0 && !full ? `${v.name}\n${t(lang, 'deckClickAgain')}` : v.name}
-        onClick={() => (isPicked ? onAdd(pick) : onPick(pick, 'unit'))}
+        title={left > 0 && !full ? `${v.name}\n${t(lang, 'deckClickAgain')}` : v.name}
+        onClick={() => (isPicked && from === 'unit' ? onAdd(pick) : onPick(pick, 'unit'))}
       />
     )
   }
@@ -67,28 +76,31 @@ export function UnitPicker({ deck, cat, picked, chosen, options, onPick, onAdd }
         const pick = (transport: number | null): Pick => ({ unitId: o.unit.Id, transport })
         const framed = (id: number | null) =>
           mine?.transport === id || (chosen?.unitId === o.unit.Id && chosen.transport === id) ? 'picked' : ''
-        const onFoot = mine != null && mine.transport == null
+        const carrier = (id: number | null) =>
+          mine?.transport === id && from === 'carrier' ? onCarrier(pick(id)) : onPick(pick(id), 'carrier')
         const carried = (id: number | null) =>
           deck.cards.some((c) => c.unitId === o.unit.Id && (c.transport?.unitId ?? null) === id) ? 'taken' : ''
         return (
           <div key={o.unit.Id} className="ba-picker-squad">
-            {face(o, mine ?? pick(null), mine != null)}
+            {face(o, mine ?? pick(null))}
             <LinkIcon />
             {o.transports.map((u) => {
-              const isPicked = mine?.transport === u.Id
+              const v = unitVariant(db, u.Id, options[pickKey(o.unit.Id, u.Id)] ?? {})
               return (
                 <CardFace
                   key={u.Id}
                   count=""
-                  variant={unitVariant(db, u.Id, options[pickKey(o.unit.Id, u.Id)] ?? {})}
+                  variant={v}
                   className={`carrier ${framed(u.Id)} ${carried(u.Id)}`}
-                  onClick={() => (isPicked ? onAdd(pick(u.Id)) : onPick(pick(u.Id), 'transport'))}
+                  title={`${v.name}\n${t(lang, 'deckCarrierHint')}`}
+                  onClick={() => carrier(u.Id)}
                 />
               )
             })}
             <button
               className={`ba-card-main ba-face carrier foot ${framed(null)} ${carried(null)}`}
-              onClick={() => (onFoot ? onAdd(pick(null)) : onPick(pick(null), 'unit'))}
+              title={t(lang, 'deckCarrierHint')}
+              onClick={() => carrier(null)}
             >
               <span className="ba-card-cost">0</span>
               <img className="ba-silhouette" src={chromeUrl('On Foot Icon')} alt="" draggable={false} />
@@ -103,7 +115,7 @@ export function UnitPicker({ deck, cat, picked, chosen, options, onPick, onAdd }
       {groups.map((list, i) => (
         <div key={i} className="ba-picker-units">
           {list.map((o) => (
-            <div key={o.unit.Id}>{face(o, { unitId: o.unit.Id, transport: null }, picked?.unitId === o.unit.Id)}</div>
+            <div key={o.unit.Id}>{face(o, { unitId: o.unit.Id, transport: null })}</div>
           ))}
         </div>
       ))}

@@ -33,7 +33,7 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
   const specs = db.armorySpecs(countryId)
   const shown = specs.find((s) => s.Id === pointed) ?? specs.find((s) => s.Id === picked[picked.length - 1]) ?? specs[0]!
   const toggle = (id: number) =>
-    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 2 ? [...p, id] : [p[0]!, id]))
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < 2 ? [...p, id] : p))
   // what the pointed-at one would add to those picked
   const adds = !picked.includes(shown.Id) && picked.length < 2
   const base = (cat: number) =>
@@ -80,7 +80,7 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
             {specs.map((s) => (
               <button
                 key={s.Id}
-                className={picked.includes(s.Id) ? 'picked' : ''}
+                className={picked.includes(s.Id) ? 'picked' : picked.length === 2 ? 'off' : ''}
                 aria-pressed={picked.includes(s.Id)}
                 onPointerEnter={() => setPointed(s.Id)}
                 onFocus={() => setPointed(s.Id)}
@@ -92,13 +92,14 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
           </div>
           <div className="ba-new-actions">
             <button
+              className="create"
               disabled={!ready}
               onClick={() =>
                 onCreate({
                   id: newId(),
                   name: name.trim(),
-                  // in the nation's order, whichever was picked first
-                  specs: specs.filter((s) => picked.includes(s.Id)).map((s) => s.Id) as [number, number],
+                  // in the order they were picked, as in the game
+                  specs: [picked[0]!, picked[1]!],
                   cards: [],
                   favorite: false,
                   updatedAt: Date.now(),
