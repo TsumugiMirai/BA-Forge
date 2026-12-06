@@ -219,6 +219,7 @@ const STRINGS = {
   deckPickHint: { eng: 'Pick a “+” to add a unit', chi: '点“+”添加单位' },
   deckCarrierHint: { eng: 'Double-click to take this transport', chi: '双击换成这个' },
   deckSwap: { eng: 'Take this transport', chi: '换成这个' },
+  deckMoreHint: { eng: 'Double-click for one more', chi: '双击多带一个' },
   deckClickAgain: { eng: 'Click a unit to see it, click it again to add it', chi: '点单位查看，再点一次加入卡组' },
   deckRemoveCard: { eng: 'Remove', chi: '移除' },
   deckLess: { eng: 'One less', chi: '减少一个' },

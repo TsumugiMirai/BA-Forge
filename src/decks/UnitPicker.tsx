@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useAppStore } from '../state/store'
 import { chromeUrl } from '../assets'
 import type { VariantSelection } from '../data/resolve'
@@ -29,8 +30,8 @@ export function pickKey(unitId: number, transport?: number): string {
  *  transports it can take, then vehicles, then aircraft. Clicking one shows
  *  its card; clicking the shown one again puts it into the battlegroup, or,
  *  for a transport (or going on foot) of a squad already there, gives that
- *  squad this transport. A unit already there only shows its card: none is
- *  taken twice. */
+ *  squad this transport. A unit already there shows its card, and takes one
+ *  more on a double click. */
 export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, onCard, onAdd, onCarrier }: {
   deck: Deck
   cat: number
@@ -41,8 +42,8 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
   chosen: Pick | null
   options: PickOptions
   onPick(pick: Pick, from: PickedFrom): void
-  /** show the battlegroup's card of this unit */
-  onCard(unitId: number): void
+  /** show the battlegroup's card of this unit; `more`: with one more of it */
+  onCard(unitId: number, more: boolean): void
   onAdd(pick: Pick): void
   onCarrier(pick: Pick): void
 }) {
@@ -54,6 +55,9 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
   const groups = [UnitType.Vehicle, UnitType.Helicopter, UnitType.Aircraft]
     .map((type) => offers.filter((o) => o.unit.Type === type))
     .filter((list) => list.length > 0)
+  /** the last click put a unit into the battlegroup: a double click's second
+   *  one must not add to it as well */
+  const justAdded = useRef(false)
   const full = categoryCards(db, deck, cat).length >= categorySlots(db, deck, cat)
 
   const face = (o: DeckOffer, pick: Pick) => {
@@ -66,8 +70,14 @@ export function UnitPicker({ deck, cat, picked, from, chosen, options, onPick, o
         count={`${left}/${o.max}`}
         variant={v}
         className={`${isPicked || chosen?.unitId === o.unit.Id ? 'picked' : ''} ${taken ? 'taken' : ''} ${left === 0 || (full && !taken) ? 'spent' : ''}`}
-        title={!taken && !full ? `${v.name}\n${t(lang, 'deckClickAgain')}` : v.name}
-        onClick={() => (taken ? onCard(o.unit.Id) : isPicked && from === 'unit' ? onAdd(pick) : onPick(pick, 'unit'))}
+        title={taken ? (left > 0 ? `${v.name}\n${t(lang, 'deckMoreHint')}` : v.name) : full ? v.name : `${v.name}\n${t(lang, 'deckClickAgain')}`}
+        onClick={(e) => {
+          const adds = !taken && isPicked && from === 'unit'
+          if (taken) onCard(o.unit.Id, e.detail > 0 && e.detail % 2 === 0 && !justAdded.current)
+          else if (adds) onAdd(pick)
+          else onPick(pick, 'unit')
+          justAdded.current = adds && e.detail % 2 === 1
+        }}
       />
     )
   }
