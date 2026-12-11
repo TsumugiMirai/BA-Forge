@@ -31,19 +31,11 @@ export function mixedOrder(countries: CountryRow[]): CountryRow[] {
   return [...countries].sort((a, b) => Number(b.Name === 'USA') - Number(a.Name === 'USA'))
 }
 
-/** a nation's flag; two halves of two for a mixed battlegroup, the US left */
+/** a nation's flag; for a mixed battlegroup the game's own mixed one (the US
+ *  left, Russia right) */
 export function Flag({ countries, className }: { countries: CountryRow[]; className?: string }) {
-  countries = mixedOrder(countries)
-  const img = (c: CountryRow | undefined) => (
-    <img className={className} src={flagUrl(c?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
-  )
-  if (countries.length < 2) return img(countries[0])
-  return (
-    <span className="ba-flag-mixed">
-      {img(countries[0])}
-      {img(countries[1])}
-    </span>
-  )
+  const file = countries.length > 1 ? 'mixed flag' : (countries[0]?.FlagFileName ?? null)
+  return <img className={className} src={flagUrl(file) ?? ''} alt="" draggable={false} />
 }
 
 export function Silhouette({ file, className = '' }: { file: string | null; className?: string }) {
