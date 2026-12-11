@@ -14,7 +14,7 @@
 import type { GameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
 import { resolveCard } from '../data/resolve'
-import type { OptionRow, SpecializationRow, UnitRow } from '../data/types'
+import type { CountryRow, OptionRow, SpecializationRow, UnitRow } from '../data/types'
 import { costNumber } from '../cloud/cloudCards'
 
 export interface DeckTransport {
@@ -104,6 +104,13 @@ export function deckCountryId(db: GameDb, deck: Pick<Deck, 'specs'>): number | n
   return deckSpecs(db, deck)[0]?.CountryId ?? null
 }
 
+/** the nations of a battlegroup's specializations: one, or two for one that
+ *  mixes them (which the game does not allow, the site does) */
+export function deckCountries(db: GameDb, deck: Pick<Deck, 'specs'>): CountryRow[] {
+  const ids = [...new Set(deckSpecs(db, deck).map((s) => s.CountryId))]
+  return ids.map((id) => db.countries.get(id)).filter((c): c is CountryRow => !!c)
+}
+
 export function categoryPoints(db: GameDb, deck: Pick<Deck, 'specs'>, cat: number): number {
   return deckSpecs(db, deck).reduce((n, s) => n + specPoints(s, cat), 0)
 }
@@ -113,8 +120,8 @@ export function categorySlots(db: GameDb, deck: Pick<Deck, 'specs'>, cat: number
 }
 
 export function maxPoints(db: GameDb, deck: Pick<Deck, 'specs'>): number {
-  const country = db.countries.get(deckCountryId(db, deck) ?? -1)
-  return country?.MaxPoints || DEFAULT_MAX_POINTS
+  const caps = deckCountries(db, deck).map((c) => c.MaxPoints || DEFAULT_MAX_POINTS)
+  return caps.length > 0 ? Math.min(...caps) : DEFAULT_MAX_POINTS
 }
 
 // ── Units on offer ───────────────────────────────────────────────────────
@@ -309,7 +316,9 @@ export function cleanDeck(db: GameDb, raw: unknown): Deck | null {
   const d = raw as Partial<Deck>
   if (!Array.isArray(d.specs) || d.specs.length !== 2 || d.specs[0] === d.specs[1]) return null
   const specs = d.specs.map((id) => db.specializations.get(id))
-  if (!specs[0] || !specs[1] || specs[0].CountryId !== specs[1].CountryId) return null
+  // of the arsenal's nations; the two may differ (a mixed battlegroup)
+  const nations = new Set(db.armoryCountries().map((c) => c.Id))
+  if (!specs[0] || !specs[1] || !nations.has(specs[0].CountryId) || !nations.has(specs[1].CountryId)) return null
   const deck: Deck = {
     id: typeof d.id === 'string' && d.id ? d.id : newId(),
     name: typeof d.name === 'string' ? d.name.slice(0, 60) : '',

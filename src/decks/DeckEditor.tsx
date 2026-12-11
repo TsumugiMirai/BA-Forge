@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../state/store'
-import { flagUrl } from '../assets'
 import { exportNodePng } from '../export/exportPng'
 import { openDialog, promptDialog } from '../ui/dialogs'
 import { showToast } from '../ui/ToastHost'
@@ -12,7 +11,7 @@ import {
   categoryCards,
   categoryLoad,
   categorySlots,
-  deckCountryId,
+  deckCountries,
   deckLoad,
   deckSpecs,
   newId,
@@ -25,7 +24,7 @@ import { CardInfo } from './CardInfo'
 import { CardSlot } from './CardSlot'
 import type { Pick, PickOptions, PickedFrom } from './UnitPicker'
 import { UnitPicker, pickKey } from './UnitPicker'
-import { PencilIcon, SpecIcon, categoryName, shareDeck, useGameText } from './parts'
+import { Flag, PencilIcon, SpecIcon, categoryName, shareDeck, useGameText } from './parts'
 
 /** what the right side shows: a card of the battlegroup, or a unit of the open
  *  category's list */
@@ -62,7 +61,6 @@ export function DeckEditor({ deck }: { deck: Deck }) {
   const dirty = isDirty(deck, decks)
   const kept = decks.find((d) => d.id === deck.id)
   const load = deckLoad(db, deck)
-  const country = db.countries.get(deckCountryId(db, deck) ?? -1)
   const chosen = shown?.kind === 'card' ? deck.cards.find((c) => c.id === shown.id) : undefined
   const pick = shown?.kind === 'pick' ? shown.pick : null
 
@@ -203,7 +201,7 @@ export function DeckEditor({ deck }: { deck: Deck }) {
               </span>
             </div>
             <div className="ba-head-id">
-              <img className="ba-flag" src={flagUrl(country?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
+              <Flag className="ba-flag" countries={deckCountries(db, deck)} />
               {deckSpecs(db, deck).map((s) => (
                 <SpecIcon key={s.Id} spec={s} />
               ))}

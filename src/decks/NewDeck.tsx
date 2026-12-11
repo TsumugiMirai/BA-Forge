@@ -5,13 +5,13 @@ import { t } from '../ui/i18n'
 import type { Deck } from './deckModel'
 import { DECK_CATEGORIES, newId, specName, specPoints } from './deckModel'
 import { useDecks } from './deckStore'
-import { PencilIcon, PointBars, SpecIcon, freeName, useGameText } from './parts'
+import { Flag, PencilIcon, PointBars, SpecIcon, freeName, useGameText } from './parts'
 
 /** the bars' full width, as in the game */
 const BAR_SCALE = 5000
 
 /** The game's "new battlegroup" screen: a name, a nation and two of its
- *  specializations; beside it the pointed-at specialization and the points
+ *  specializations (or, beyond the game, the nations mixed: any two); beside it the pointed-at specialization and the points
  *  it would add. */
 export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; onCancel(): void }) {
   const db = useAppStore((s) => s.db)!
@@ -20,7 +20,8 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
   const decks = useDecks((s) => s.decks)
   const countries = db.armoryCountries()
   const [name, setName] = useState(() => freeName(g('ui_arsenal_newdeck_default_name', 'New battlegroup'), decks))
-  const [countryId, setCountryId] = useState(countries[0]!.Id)
+  /** the chosen nation; null: mixed */
+  const [countryId, setCountryId] = useState<number | null>(countries[0]!.Id)
   const [picked, setPicked] = useState<number[]>([])
   const [pointed, setPointed] = useState<number | null>(null)
 
@@ -30,7 +31,17 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
     return () => window.removeEventListener('keydown', onKey)
   }, [onCancel])
 
-  const specs = db.armorySpecs(countryId)
+  // mixed: every nation's, nation by nation
+  const specs =
+    countryId != null
+      ? db.armorySpecs(countryId)
+      : countries.flatMap((c) => db.armorySpecs(c.Id))
+  const choose = (id: number | null) => {
+    if (id === countryId) return
+    setCountryId(id)
+    setPicked([])
+    setPointed(null)
+  }
   // the one pointed at last; nothing until then
   const shown = specs.find((s) => s.Id === pointed)
   const toggle = (id: number) => {
@@ -66,17 +77,24 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
                   title={label}
                   aria-label={label}
                   aria-pressed={c.Id === countryId}
-                  onClick={() => {
-                    if (c.Id === countryId) return
-                    setCountryId(c.Id)
-                    setPicked([])
-                    setPointed(null)
-                  }}
+                  onClick={() => choose(c.Id)}
                 >
                   <img src={flagUrl(c.FlagFileName) ?? ''} alt="" draggable={false} />
                 </button>
               )
             })}
+            {countries.length > 1 && (
+              <button
+                className={`mixed ${countryId == null ? 'active' : ''}`}
+                title={t(lang, 'deckMixedHint')}
+                aria-label={t(lang, 'deckMixed')}
+                aria-pressed={countryId == null}
+                onClick={() => choose(null)}
+              >
+                <Flag countries={countries.slice(0, 2)} />
+                <span>{t(lang, 'deckMixed')}</span>
+              </button>
+            )}
           </div>
           <h3>{g('ui_arsenal_newdeck_specs_choose', 'Choose 2 specializations')}</h3>
           <div className="ba-new-specs">

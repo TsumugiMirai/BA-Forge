@@ -199,6 +199,8 @@ const STRINGS = {
   navSpecs: { eng: 'Custom specs', chi: '自制专精' },
   navUnits: { eng: 'Arsenal', chi: '原版单位' },
   navDecks: { eng: 'Army builder', chi: '卡组' },
+  deckMixed: { eng: 'Mixed', chi: '混编' },
+  deckMixedHint: { eng: 'Two specializations of any nations (not possible in the game)', chi: '任选两个国家的专精（游戏里不能这样配）' },
   deckEmpty: { eng: 'No battlegroup yet. They are kept in this browser.', chi: '还没有卡组。卡组保存在这个浏览器里。' },
   deckNoMatch: { eng: 'No battlegroup found.', chi: '没有找到卡组。' },
   deckImport: { eng: 'Import', chi: '导入' },
