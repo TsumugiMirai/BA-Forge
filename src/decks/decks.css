@@ -67,6 +67,10 @@
 /* the lighter Chinese: the game's lies between the font's regular and bold */
 .ba-page :is(.ba-crumbs, .ba-head-name, .ba-list-head, .ba-list-name, .ba-new) { font-family: 'Inter', 'BA Game SC Thin', 'BA Serif SC', 'Noto Serif SC', 'SimSun', serif; -webkit-text-stroke: 0.03em; }
 
+/* a mixed battlegroup's flag: one nation's, the other's over its right half */
+.ba-flag-mixed { position: relative; display: block; flex: none; line-height: 0; }
+.ba-flag-mixed > img:last-child { position: absolute; inset: 0; clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%); }
+
 /* ── list ─────────────────────────────────────────────── */
 
 .ba-list-page {
