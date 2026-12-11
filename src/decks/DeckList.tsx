@@ -11,7 +11,7 @@ import {
   MAX_ROW_SLOTS,
   categoryCards,
   categoryLoad,
-  deckCountryId,
+  deckCountries,
   deckLoad,
   deckSpecs,
   deckStatus,
@@ -20,7 +20,7 @@ import {
 } from './deckModel'
 import { deckFromText } from './share'
 import { useDecks } from './deckStore'
-import { Silhouette, SpecIcon, StarIcon, categoryName, freeName, shareDeck, useGameText } from './parts'
+import { Flag, Silhouette, SpecIcon, StarIcon, categoryName, freeName, shareDeck, useGameText } from './parts'
 
 /** The list of battlegroups (the game's 卡组列表), with the chosen one's
  *  content and points beside it. */
@@ -36,7 +36,7 @@ export function DeckList({ creating, onNew }: { creating: boolean; onNew(): void
   const countries = db.armoryCountries()
   const q = normalizeSearch(query)
   const shown = decks
-    .filter((d) => nation == null || deckCountryId(db, d) === nation)
+    .filter((d) => nation == null || deckCountries(db, d).some((c) => c.Id === nation))
     .filter((d) => !q || normalizeSearch(d.name).includes(q))
     // favorites on top, as in the game; otherwise in the order they were made
     .sort((a, b) => Number(b.favorite) - Number(a.favorite))
@@ -124,7 +124,6 @@ export function DeckList({ creating, onNew }: { creating: boolean; onNew(): void
         <div className="ba-list-rows">
           {shown.length === 0 && <div className="ba-list-empty">{t(lang, decks.length === 0 ? 'deckEmpty' : 'deckNoMatch')}</div>}
           {shown.map((d) => {
-            const country = db.countries.get(deckCountryId(db, d) ?? -1)
             const status = deckStatus(db, d)
             return (
               <div
@@ -134,7 +133,7 @@ export function DeckList({ creating, onNew }: { creating: boolean; onNew(): void
                 onDoubleClick={() => edit(d)}
               >
                 <span className={`ba-col-flag ${status}`}>
-                  <img src={flagUrl(country?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
+                  <Flag countries={deckCountries(db, d)} />
                   {status !== 'ok' && (
                     <span
                       className={`ba-warn ${status}`}
@@ -226,7 +225,6 @@ function DeckPreview({ deck, onEdit, onClose }: { deck: Deck; onEdit(): void; on
   const g = useGameText()
   const total = deckLoad(db, deck)
   const status = deckStatus(db, deck)
-  const country = db.countries.get(deckCountryId(db, deck) ?? -1)
   const text = {
     ok: g('ui_arsenal_deckpreview_ok', 'This battlegroup is valid.'),
     incomplete: g('ui_arsenal_deckpreview_incomplete', 'This battlegroup is incomplete.'),
@@ -236,7 +234,7 @@ function DeckPreview({ deck, onEdit, onClose }: { deck: Deck; onEdit(): void; on
   return (
     <section className="ba-preview">
       <div className="ba-frame ba-preview-head">
-        <img className="ba-flag" src={flagUrl(country?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
+        <Flag className="ba-flag" countries={deckCountries(db, deck)} />
         {deckSpecs(db, deck).map((s) => (
           <SpecIcon key={s.Id} spec={s} />
         ))}

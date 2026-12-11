@@ -1,11 +1,11 @@
 // Pieces the army builder's screens share.
 
 import { useEffect, useRef, useState } from 'react'
-import { specIconUrl, thumbnailUrl } from '../assets'
+import { flagUrl, specIconUrl, thumbnailUrl } from '../assets'
 import { useAppStore } from '../state/store'
 import type { GameDb } from '../data/db'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
-import type { SpecializationRow } from '../data/types'
+import type { CountryRow, SpecializationRow } from '../data/types'
 import type { Deck } from './deckModel'
 import { DECK_CATEGORY_KEY, specName } from './deckModel'
 import { deckLink } from './share'
@@ -24,6 +24,26 @@ export function SpecIcon({ spec }: { spec: SpecializationRow }) {
   const url = specIconUrl(spec.Icon)
   const name = specName(db, spec)
   return url ? <img className="ba-spec-icon" src={url} alt={name} title={name} draggable={false} /> : null
+}
+
+/** the nations in the order a mixed battlegroup shows them: the US first */
+export function mixedOrder(countries: CountryRow[]): CountryRow[] {
+  return [...countries].sort((a, b) => Number(b.Name === 'USA') - Number(a.Name === 'USA'))
+}
+
+/** a nation's flag; two halves of two for a mixed battlegroup, the US left */
+export function Flag({ countries, className }: { countries: CountryRow[]; className?: string }) {
+  countries = mixedOrder(countries)
+  const img = (c: CountryRow | undefined) => (
+    <img className={className} src={flagUrl(c?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
+  )
+  if (countries.length < 2) return img(countries[0])
+  return (
+    <span className="ba-flag-mixed">
+      {img(countries[0])}
+      {img(countries[1])}
+    </span>
+  )
 }
 
 export function Silhouette({ file, className = '' }: { file: string | null; className?: string }) {

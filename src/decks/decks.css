@@ -67,6 +67,13 @@
 /* the lighter Chinese: the game's lies between the font's regular and bold */
 .ba-page :is(.ba-crumbs, .ba-head-name, .ba-list-head, .ba-list-name, .ba-new) { font-family: 'Inter', 'BA Game SC Thin', 'BA Serif SC', 'Noto Serif SC', 'SimSun', serif; -webkit-text-stroke: 0.03em; }
 
+/* a mixed battlegroup's flag: one nation's left half, the other's right half
+   (each cut to its half: the flags fade at their right edge, and one must not
+   show through the other) */
+.ba-flag-mixed { position: relative; display: block; flex: none; line-height: 0; }
+.ba-flag-mixed > img:first-child { clip-path: polygon(0 0, 58.5% 0, 42.5% 100%, 0 100%); }
+.ba-flag-mixed > img:last-child { position: absolute; inset: 0; clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%); }
+
 /* ── list ─────────────────────────────────────────────── */
 
 .ba-list-page {
@@ -171,6 +178,8 @@
 .ba-new-flags button { width: 111px; border: 3px solid transparent !important; background: none; }
 .ba-new-flags button.active { border-image: linear-gradient(90deg, #14e014 60%, transparent) 1 !important; border-right-color: transparent !important; }
 .ba-new-flags img { display: block; width: 100%; height: 51px; object-fit: cover; }
+.ba-new-flags button.mixed { position: relative; }
+.ba-new-flags .mixed > span:last-child { position: absolute; right: 4px; bottom: 2px; font-size: 14px; font-weight: 700; line-height: 1; text-shadow: 0 0 3px #000, 0 0 2px #000; }
 .ba-new-specs { display: flex; flex-wrap: wrap; gap: 6.4px; margin: 17px 0 43px; }
 .ba-new-specs button { width: 58px; height: 58px; box-sizing: border-box; border: 1px solid transparent !important; display: grid; place-items: center; }
 .ba-new-specs button:hover { border-color: var(--ba-text) !important; }
