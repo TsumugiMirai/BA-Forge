@@ -5,7 +5,7 @@ import { t } from '../ui/i18n'
 import type { Deck } from './deckModel'
 import { DECK_CATEGORIES, newId, specName, specPoints } from './deckModel'
 import { useDecks } from './deckStore'
-import { Flag, PencilIcon, PointBars, SpecIcon, freeName, useGameText } from './parts'
+import { Flag, PencilIcon, PointBars, SpecIcon, freeName, mixedOrder, useGameText } from './parts'
 
 /** the bars' full width, as in the game */
 const BAR_SCALE = 5000
@@ -35,7 +35,7 @@ export function NewDeck({ onCreate, onCancel }: { onCreate(deck: Deck): void; on
   const specs =
     countryId != null
       ? db.armorySpecs(countryId)
-      : countries.flatMap((c) => db.armorySpecs(c.Id))
+      : mixedOrder(countries).flatMap((c) => db.armorySpecs(c.Id))
   const choose = (id: number | null) => {
     if (id === countryId) return
     setCountryId(id)

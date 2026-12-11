@@ -26,8 +26,14 @@ export function SpecIcon({ spec }: { spec: SpecializationRow }) {
   return url ? <img className="ba-spec-icon" src={url} alt={name} title={name} draggable={false} /> : null
 }
 
-/** a nation's flag; two halves of two for a mixed battlegroup */
+/** the nations in the order a mixed battlegroup shows them: the US first */
+export function mixedOrder(countries: CountryRow[]): CountryRow[] {
+  return [...countries].sort((a, b) => Number(b.Name === 'USA') - Number(a.Name === 'USA'))
+}
+
+/** a nation's flag; two halves of two for a mixed battlegroup, the US left */
 export function Flag({ countries, className }: { countries: CountryRow[]; className?: string }) {
+  countries = mixedOrder(countries)
   const img = (c: CountryRow | undefined) => (
     <img className={className} src={flagUrl(c?.FlagFileName ?? null) ?? ''} alt="" draggable={false} />
   )
