@@ -5,6 +5,14 @@ Source: AssetRipper export of Broken Arrow (Unity 2022.3) at
 
 All paths below are relative to `C:\Users\jinha\Desktop\Temp\BA\ExportedProject\` unless absolute.
 
+> **Build 1.3.0.1 refresh (2026-12-13):** the tables and the English/Chinese
+> texts were read straight from the Steam install (`data.unity3d` and the
+> `localization_assets_all` bundle) and match BA-Units' 1.3.0 dump byte for byte.
+> Every weapon, ammunition, label, portrait, card icon and chrome picture in
+> `public/assets/` was compared with the 1.3.0.1 bundles and is unchanged, so no
+> picture was replaced. BA-Units' new `weapons/KH31P.png` is a damaged decode;
+> the game still ships the picture kept here.
+
 > **Build 1.2.2.1 refresh:** selected UI textures and fonts were exported from
 > the installed Unity 6000.3.24f1 build using AssetRipper's HTTP API to
 > `C:/Users/jinha/Desktop/Temp/ba-refresh-20261118/ExportedProject`, preserving

@@ -29,7 +29,7 @@ src/
   admin/     账号管理页
   auth/      登录、注册、账户设置
   cloud/     服务器接口
-public/data/    游戏数据库（24 张表 + 本地化，数据版本 1.2.2.1）
+public/data/    游戏数据库（24 张表 + 本地化，数据版本 1.3.0.1）
 public/assets/  从游戏导出的图标、图片和字体
 public/sw.js    浏览器离线缓存
 server/         服务器端安装文件
