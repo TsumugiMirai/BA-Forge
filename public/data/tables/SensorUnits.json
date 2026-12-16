@@ -3065,6 +3065,11 @@
     "SensorId": 2
   },
   {
+    "Id": 1429,
+    "UnitId": 712,
+    "SensorId": 4
+  },
+  {
     "Id": 1430,
     "UnitId": 713,
     "SensorId": 25
@@ -3078,5 +3083,10 @@
     "Id": 1434,
     "UnitId": 719,
     "SensorId": 4
+  },
+  {
+    "Id": 1476,
+    "UnitId": 756,
+    "SensorId": 25
   }
 ]

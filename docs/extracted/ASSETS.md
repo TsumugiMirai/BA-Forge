@@ -5,6 +5,17 @@ Source: AssetRipper export of Broken Arrow (Unity 2022.3) at
 
 All paths below are relative to `C:\Users\jinha\Desktop\Temp\BA\ExportedProject\` unless absolute.
 
+> **Build 1.5.0 refresh (2026-12-17):** tables and English/Chinese texts
+> re-read from the Steam install (build 27387233). Every picture in
+> `public/assets/` was compared with the 1.5.0 bundles; only
+> `portraits/US/MILLER/MILLER.webp` changed (new pose) and was replaced.
+> Added from the `unitportraits`, `unitlabels`, `dlc_2_baltic` and
+> `dlc_4_waronair` bundles: portraits `RU/RU_OFFICER/RU_OFFICER`,
+> `US/US_USMC_OFFICER/US_OFFICER_USMC`, `DLC2/ESTSOF_OFFICER/BLT_ESTSOF_OFFICER`
+> and `DLC4/CRRC/CRRC` (the rubber boat row stores the bare name `CRRC`,
+> resolved in `src/assets.ts`); thumbnails `US_OFFICER_EST-Label`,
+> `US_OFFICER_USMC-Label`, `DLC4_CRRC-Label` and `US_TOMAHAWK_STRIKE-Label`.
+
 > **Build 1.3.0.1 refresh (2026-12-13):** the tables and the English/Chinese
 > texts were read straight from the Steam install (`data.unity3d` and the
 > `localization_assets_all` bundle) and match BA-Units' 1.3.0 dump byte for byte.

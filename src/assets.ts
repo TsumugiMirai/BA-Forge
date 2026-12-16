@@ -102,12 +102,13 @@ export function specIllustrationUrl(name: string | null): string | null {
   return file ? `${BASE}assets/specs/illustrations/${enc(file)}.webp` : null
 }
 
-// These DLC3 rows store bare names instead of exported directory paths.
+// These DLC3/DLC4 rows store bare names instead of exported directory paths.
 const PORTRAIT_FIXES: Record<string, string> = {
   TOS2_TOSOCHKA: 'DLC3/TOS2_TOSOCHKA/TOS2_TOSOCHKA',
   YAK130: 'DLC3/YAK130/YAK130',
   SHCHUKA: 'DLC3/SHCHUKA/SHCHUKA',
   '2S43_MALVA': 'DLC3/2S43_MALVA/2S43_MALVA',
+  CRRC: 'DLC4/CRRC/CRRC',
 }
 
 /** Unit portraits; PortraitFileName like "US\\HIMARS\\HIMARS" (816×550, webp). */
