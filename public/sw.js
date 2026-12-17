@@ -35,7 +35,8 @@ self.addEventListener('fetch', (event) => {
         const cache = await caches.open(CACHE)
         try {
           const res = await fetch(req)
-          if (res.ok) await cache.put(BASE, res.clone())
+          // the site's page itself (not …/tier/, which only forwards to it)
+          if (res.ok && (url.pathname === BASE || url.pathname === `${BASE}index.html`)) await cache.put(BASE, res.clone())
           return res
         } catch (e) {
           // offline: the page kept from the last visit

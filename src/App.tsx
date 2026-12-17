@@ -26,6 +26,7 @@ const SpecsPage = lazy(() => import('./specs/SpecsPage').then((m) => ({ default:
 const DecksPage = lazy(() => import('./decks/DecksPage').then((m) => ({ default: m.DecksPage })))
 const AdminPage = lazy(() => import('./admin/AdminPage').then((m) => ({ default: m.AdminPage })))
 const UnitDetailsPage = lazy(() => import('./details/UnitDetailsPage').then((m) => ({ default: m.UnitDetailsPage })))
+const TierPage = lazy(() => import('./tier/TierPage').then((m) => ({ default: m.TierPage })))
 
 /** the address of each page (the arsenal, the first page, has none) */
 const VIEW_HASH: Partial<Record<View, string>> = {
@@ -35,6 +36,7 @@ const VIEW_HASH: Partial<Record<View, string>> = {
   specs: '#specs',
   decks: '#decks',
   admin: '#admin',
+  tier: '#tier',
 }
 
 export default function App() {
@@ -147,6 +149,10 @@ export default function App() {
         ) : view === 'unit' ? (
           <main className="page page-full">
             <UnitDetailsPage />
+          </main>
+        ) : view === 'tier' ? (
+          <main className="page">
+            <TierPage />
           </main>
         ) : (
           <CardMaker />

@@ -13,7 +13,7 @@ import { CardView } from '../card/cardContext'
 import { ScaledCard } from '../ui/ScaledCard'
 import { ModificationsPanel } from '../ui/ModificationsPanel'
 import { t } from '../ui/i18n'
-import { normalizeSearch } from './search'
+import { filterBySearch } from './search'
 import './armory.css'
 
 /** what the arsenal page shows; kept while visiting other pages */
@@ -39,42 +39,9 @@ export const useArmory = create<ArmoryState>((set) => ({
 }))
 
 /** arsenal categories in game order (Logistic has no units) */
-const CATEGORIES = [0, 1, 2, 3, 5, 6]
+export const CATEGORIES = [0, 1, 2, 3, 5, 6]
 
-
-const searchCache = new WeakMap<GameDb, Map<number, string>>()
-
-/** every name a unit goes by (variants too), normalized, one per line */
-function searchText(db: GameDb, id: number): string {
-  let map = searchCache.get(db)
-  if (!map) searchCache.set(db, (map = new Map()))
-  let text = map.get(id)
-  if (text == null) {
-    text = db
-      .unitSearchText(id)
-      .split('\n')
-      .map(normalizeSearch)
-      .join('\n')
-    map.set(id, text)
-  }
-  return text
-}
-
-/** the whole query (spaces and dashes ignored: "su 34" = "Su-34") is part
- *  of one of the unit's names */
-function matchesWhole(db: GameDb, id: number, query: string): boolean {
-  const q = normalizeSearch(query)
-  return !q || searchText(db, id).includes(q)
-}
-
-/** every word of the query is part of the unit's names */
-function matchesWords(db: GameDb, id: number, query: string): boolean {
-  const words = query.split(/\s+/).map(normalizeSearch).filter(Boolean)
-  const text = searchText(db, id)
-  return words.every((w) => text.includes(w))
-}
-
-function categoryName(db: GameDb, cat: number): string {
+export function categoryName(db: GameDb, cat: number): string {
   return db.locOr(UnitCategoryLocKey[cat], UnitCategoryType[cat] ?? String(cat))
 }
 
@@ -94,24 +61,15 @@ export function ArmoryPage() {
 
   const units = useMemo(() => {
     if (!db) return []
-    let whole: Set<number> | null = null
-    const wholeHits = (all: UnitRow[]) =>
-      (whole ??= new Set(all.filter((u) => matchesWhole(db, u.Id, a.query)).map((u) => u.Id)))
-    return db
+    const shown = db
       .armoryUnits()
       .filter((u) => a.countryId == null || u.CountryId === a.countryId)
       .filter((u) => a.specId == null || (db.unitSpecs.get(u.Id)?.has(a.specId) ?? false))
-      .filter((u, _, all) => {
-        if (!a.query.trim()) return true
-        // the query as a whole first; only when nothing matches that, any
-        // unit whose names contain all its words ("vdv kornet")
-        return wholeHits(all).size > 0 ? wholeHits(all).has(u.Id) : matchesWords(db, u.Id, a.query)
-      })
-      .sort(
-        (x, y) =>
-          CATEGORIES.indexOf(x.CategoryType) - CATEGORIES.indexOf(y.CategoryType) ||
-          (x.HUDName ?? '').localeCompare(y.HUDName ?? '', 'en', { numeric: true }),
-      )
+    return filterBySearch(db, shown, a.query).sort(
+      (x, y) =>
+        CATEGORIES.indexOf(x.CategoryType) - CATEGORIES.indexOf(y.CategoryType) ||
+        (x.HUDName ?? '').localeCompare(y.HUDName ?? '', 'en', { numeric: true }),
+    )
   }, [db, a.countryId, a.specId, a.query])
 
   const groups = useMemo(() => {

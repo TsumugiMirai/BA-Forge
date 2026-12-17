@@ -54,7 +54,7 @@ export type Lang = 'eng' | 'chi'
  *  kill-log editor), the card library (#library), the custom
  *  specializations (#specs), the account management page (#admin) or a
  *  game unit's details (#unit=…) */
-export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'decks' | 'admin' | 'unit'
+export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'decks' | 'admin' | 'unit' | 'tier'
 
 /** the unit the details page shows: a game unit and the options chosen in
  *  its modifications (an option names its modification) */
@@ -85,6 +85,8 @@ export function viewFromHash(hash: string): View | null {
   if (hash === '#library') return 'library'
   if (hash === '#maker') return 'card'
   if (hash === '#admin') return 'admin'
+  // the tier lists: no link leads there (…/BA-Forge/tier/ comes here)
+  if (hash === '#tier') return 'tier'
   if (detailsFromHash(hash)) return 'unit'
   if (hash === '' || hash === '#' || hash === '#units') return 'units'
   return null

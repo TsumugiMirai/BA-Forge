@@ -385,6 +385,79 @@ drop policy if exists specs_remove on api.specs;
 create policy specs_remove on api.specs for delete to ba_recard_editor
   using (private.can_see(created_by, team_id));
 
+-- Tier lists (夯拉榜, 2026-12-17): boards of units ranked in five tiers, 夯
+-- at the top to 拉 at the bottom. Only the super administrator sees or
+-- changes them (the page #tier, which nothing links to).
+create table if not exists api.tier_boards (
+  id serial primary key,
+  -- the group of boards it is shown in (步兵, 战车 …) and its place there
+  category text not null default '',
+  name text not null,
+  sort integer not null default 0,
+  -- one list per tier, top first; each entry
+  -- {"id", "unitId", "selection": {"<modification id>": <option id>}, "note"}
+  tiers jsonb not null default '[[],[],[],[],[]]'::jsonb check (jsonb_typeof(tiers) = 'array'),
+  version integer not null default 1,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by text
+);
+
+drop trigger if exists tier_boards_touch on api.tier_boards;
+create trigger tier_boards_touch before update on api.tier_boards
+  for each row execute function private.touch_row();
+
+-- whether the request comes from the super administrator
+create or replace function private.request_is_super() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_super(private.request_user())
+$$;
+
+create or replace function private.stamp_tier_board() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  new.updated_by := coalesce(private.request_user(), new.updated_by);
+  return new;
+end $$;
+
+drop trigger if exists tier_boards_stamp on api.tier_boards;
+create trigger tier_boards_stamp before insert or update on api.tier_boards
+  for each row execute function private.stamp_tier_board();
+
+alter table api.tier_boards enable row level security;
+drop policy if exists tier_boards_super on api.tier_boards;
+create policy tier_boards_super on api.tier_boards for all to ba_recard_editor
+  using (private.request_is_super()) with check (private.request_is_super());
+
+-- POST /rpc/save_tier_boards {"boards": [{"id", "version", "category", "name",
+--   "sort", "tiers"}, …]} -> the saved rows. All or nothing, so an entry
+--   dragged from one board to another is never lost or doubled: a board
+--   saved elsewhere in the meantime (another version) -> 409 "conflict";
+--   not the super administrator -> 403
+create or replace function api.save_tier_boards(boards jsonb) returns setof api.tier_boards
+language plpgsql set search_path = '' as $$
+declare
+  b jsonb;
+  saved api.tier_boards;
+begin
+  if not private.request_is_super() then
+    raise sqlstate 'PT403' using message = 'not_allowed';
+  end if;
+  for b in select value from jsonb_array_elements(boards) loop
+    update api.tier_boards t set
+        category = coalesce(b ->> 'category', t.category),
+        name = coalesce(b ->> 'name', t.name),
+        sort = coalesce((b ->> 'sort')::integer, t.sort),
+        tiers = coalesce(b -> 'tiers', t.tiers)
+      where t.id = (b ->> 'id')::integer and t.version = (b ->> 'version')::integer
+      returning t.* into saved;
+    if not found then
+      raise sqlstate 'PT409' using message = 'conflict';
+    end if;
+    return next saved;
+  end loop;
+end $$;
+
 -- jwt_secret: the HS256 key api.login signs tokens with; PostgREST checks
 -- them with the same key (jwt-secret in /etc/ba-recard/postgrest.conf)
 create table if not exists private.settings (
@@ -917,6 +990,10 @@ grant execute on function api.me(), api.my_teams(), api.set_display_name(text), 
   to ba_recard_editor;
 grant select, insert, update, delete on api.cards, api.specs to ba_recard_editor;
 grant usage on sequence api.specs_id_seq to ba_recard_editor;
+-- tier lists: row-level security lets only the super administrator in
+grant execute on function private.request_is_super(), api.save_tier_boards(jsonb) to ba_recard_editor;
+grant select, insert, update, delete on api.tier_boards to ba_recard_editor;
+grant usage on sequence api.tier_boards_id_seq to ba_recard_editor;
 
 -- let a running PostgREST pick up the changes
 notify pgrst, 'reload schema';

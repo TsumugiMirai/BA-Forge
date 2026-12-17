@@ -1,0 +1,367 @@
+/* The tier lists (夯拉榜, #tier): one category's boards | the unit library */
+
+.tier-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  height: 100%;
+  min-height: 0;
+}
+.tier-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  color: #56637a;
+}
+.tier-denied { padding: 24px; }
+.tier-spacer { flex: 1; }
+.tier-text-button {
+  background: none;
+  border: none;
+  color: #e8b23a;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0 0 0 8px;
+  cursor: pointer;
+}
+.tier-text-button:hover { text-decoration: underline; }
+
+.tier-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tier-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #222a33;
+}
+.tier-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.tier-cats button {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid #2a323c;
+  color: #c9d3dc;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tier-cats button:hover { border-color: #56637a; color: #fff; }
+.tier-cats button.active { border-color: #e8b23a; color: #e8b23a; background: rgba(232, 178, 58, 0.1); }
+.tier-cats .tier-cat-add { padding: 0 11px; color: #8b98a5; font-size: 15px; }
+.tier-save { font-size: 11px; color: #56637a; white-space: nowrap; }
+.tier-save.error { color: #ff7b6b; }
+.tier-icon-button {
+  background: #10151a;
+  border: 1px solid #2a323c;
+  color: #c9d3dc;
+  width: 30px;
+  height: 30px;
+  border-radius: 3px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tier-icon-button:hover:not(:disabled) { border-color: #56637a; color: #fff; }
+.tier-icon-button:disabled { opacity: 0.35; cursor: default; }
+
+.tier-boards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tier-empty { color: #56637a; padding: 12px 2px; }
+.tier-new-board {
+  align-self: flex-start;
+  background: none;
+  border: 1px dashed #2a323c;
+  color: #8b98a5;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 16px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.tier-new-board:hover { border-color: #e8b23a; color: #e8b23a; }
+
+/* a board: its name, then the five tiers */
+.tier-board { border: 1px solid #222a33; border-radius: 4px; background: #12171c; }
+.tier-board-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border-bottom: 1px solid #222a33;
+}
+.tier-board-name { font-size: 14px; font-weight: 700; color: #e7f8e5; }
+.tier-board-count { font-size: 11px; color: #56637a; font-variant-numeric: tabular-nums; }
+
+.tier-menu { position: relative; }
+.tier-menu-button {
+  background: none;
+  border: 1px solid transparent;
+  color: #8b98a5;
+  width: 30px;
+  height: 26px;
+  border-radius: 3px;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tier-menu-button:hover, .tier-menu-button[aria-expanded='true'] { border-color: #2a323c; color: #fff; }
+.tier-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 140px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: #171c22;
+  border: 1px solid #2a323c;
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+.tier-menu-list button {
+  background: none;
+  border: none;
+  color: #d7dee6;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tier-menu-list button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.tier-menu-list button:disabled { color: #3a4450; cursor: default; }
+.tier-menu-list button.danger { color: #ff9b8b; }
+
+.tier-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); border-top: 1px solid #1c232b; }
+.tier-board-head + .tier-row { border-top: none; }
+.tier-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 3px solid var(--tier);
+  background: color-mix(in srgb, var(--tier) 13%, transparent);
+  color: var(--tier);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.tier-cells {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 6px;
+  min-height: 96px;
+  padding: 6px;
+}
+.tier-row.over .tier-cells { background: rgba(232, 178, 58, 0.05); }
+
+/* a unit, as on the 原版单位 page (the game's arsenal tile): cost at the
+   top right, silhouette, name */
+.tier-tile {
+  position: relative;
+  box-sizing: border-box;
+  width: 136px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 6px 8px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #e7f8e5;
+  cursor: grab;
+  user-select: none;
+}
+.tier-tile:hover { background: rgba(255, 255, 255, 0.05); }
+.tier-tile.dragging { opacity: 0.35; }
+.tier-tile.static { flex: none; cursor: default; }
+.tier-tile.static:hover { background: none; }
+.tier-tile-cost {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  color: #f4d42a;
+  font-size: 15px;
+  font-weight: 700;
+}
+.tier-tile-img { display: block; width: 112px; height: 58px; object-fit: contain; pointer-events: none; }
+.tier-tile-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tier-tile-config {
+  max-width: 100%;
+  font-size: 10.5px;
+  color: #8b98a5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tier-tile-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  z-index: 2;
+  display: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid #3a4656;
+  border-radius: 50%;
+  background: #10151a;
+  color: #aab6c2;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tier-tile:hover .tier-tile-remove, .tier-tile:focus-visible .tier-tile-remove { display: block; }
+.tier-tile-remove:hover { background: #b23; border-color: #b23; color: #fff; }
+/* where a dragged unit lands */
+.tier-tile.mark-before::before, .tier-tile.mark-after::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 2px;
+  background: #e8b23a;
+}
+.tier-tile.mark-before::before { left: -5px; }
+.tier-tile.mark-after::after { right: -5px; }
+
+/* the unit library */
+.tier-library {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid #2a323c;
+  background: #12171c;
+}
+.tier-lib-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 9px;
+  border-bottom: 1px solid #222a33;
+}
+.tier-lib-filters .armory-search { margin: 0; max-width: none; }
+.tier-lib-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.tier-lib-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid #2a323c;
+  border-radius: 3px;
+  color: #c9d3dc;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tier-lib-chips button:hover { border-color: #56637a; color: #fff; }
+.tier-lib-chips button.active { border-color: #e8b23a; color: #e8b23a; background: rgba(232, 178, 58, 0.1); }
+.tier-lib-chips button img { display: block; width: 32px; height: 16px; object-fit: contain; }
+.tier-lib-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #aab6c2; cursor: pointer; }
+.tier-lib-check input { accent-color: #e8b23a; margin: 0; }
+.tier-lib-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  align-content: start;
+  gap: 6px;
+  padding: 10px 12px 24px;
+}
+.tier-lib-grid .tier-tile { width: auto; padding: 18px 2px 8px; }
+.tier-lib-grid .tier-tile-img { width: 100%; max-width: 112px; }
+.tier-lib-drop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #56637a;
+  background: rgba(16, 20, 24, 0.85);
+  color: #aab6c2;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.tier-library.over .tier-lib-drop { border-color: #ff7b6b; color: #ff9b8b; }
+
+/* a unit's configuration, tier and note */
+.tier-dialog { width: 460px; max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
+.tier-dialog h3 { text-transform: none; letter-spacing: 0.02em; font-size: 14px; }
+.tier-dialog-top { display: flex; align-items: flex-start; gap: 12px; }
+.tier-dialog-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.tier-dialog-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: #8b98a5; }
+.tier-dialog-field select {
+  background: #10151a;
+  border: 1px solid #2a323c;
+  color: #d7dee6;
+  padding: 5px 6px;
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.tier-dialog-tiers { display: flex; flex-wrap: wrap; gap: 4px; }
+.tier-dialog-tiers button {
+  min-width: 52px;
+  height: 32px;
+  padding: 0 10px;
+  background: #10151a;
+  border: 1px solid #2a323c;
+  border-radius: 3px;
+  color: var(--tier);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tier-dialog-tiers button:hover:not(:disabled) { border-color: var(--tier); }
+.tier-dialog-tiers button.active { background: color-mix(in srgb, var(--tier) 18%, transparent); border-color: var(--tier); }
+.tier-dialog-tiers button:disabled { opacity: 0.4; cursor: default; }
+.tier-dialog-mods { flex: none; }
+.tier-note { resize: vertical; min-height: 56px; font-size: 12px; line-height: 1.5; }
+
+@media (max-width: 900px) {
+  .tier-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 42vh; }
+  .tier-library { border-left: none; border-top: 1px solid #2a323c; }
+  .tier-bar { padding: 8px 10px; flex-wrap: wrap; }
+  .tier-boards { padding: 10px 10px 32px; }
+  .tier-row { grid-template-columns: 52px minmax(0, 1fr); }
+  .tier-label { font-size: 13px; }
+  .tier-tile { width: 104px; padding: 16px 2px 6px; }
+  .tier-tile-img { width: 92px; height: 48px; }
+  .tier-tile-name { font-size: 11px; }
+  .tier-tile-cost { font-size: 13px; right: 5px; }
+}

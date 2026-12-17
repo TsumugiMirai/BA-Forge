@@ -18,6 +18,7 @@ const BACK_LABEL: Partial<Record<View, UiStringKey>> = {
   library: 'navLibrary',
   specs: 'navSpecs',
   decks: 'navDecks',
+  tier: 'tierTitle',
 }
 
 /** A game unit's numbers (#unit=…): what its card shows and what it doesn't,

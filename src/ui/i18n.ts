@@ -498,6 +498,38 @@ const STRINGS = {
   clearIcon: { eng: 'Clear icon', chi: '清除图标' },
   back: { eng: '← Back', chi: '← 返回' },
   useUnit: { eng: 'Use unit', chi: '使用此单位' },
+
+  // Tier lists (夯拉榜, #tier)
+  tierTitle: { eng: 'Tier lists', chi: '夯拉榜' },
+  authGateTier: { eng: 'The tier lists need a login', chi: '夯拉榜需要登录' },
+  tierNewBoard: { eng: '+ New board', chi: '+ 新建榜' },
+  tierNewCategory: { eng: 'New category', chi: '新建分类' },
+  tierBoardName: { eng: 'Board name', chi: '榜名' },
+  tierCategoryName: { eng: 'Category name', chi: '分类名' },
+  tierRenameCategoryHint: { eng: 'Double-click to rename', chi: '双击改名' },
+  tierChangeCategory: { eng: 'Move to category…', chi: '移到分类…' },
+  tierDeleteBoard: { eng: 'Delete board', chi: '删除榜' },
+  tierDeleteBoardBody: {
+    eng: '“{name}” and the {count} units on it are deleted for good.',
+    chi: '「{name}」和榜上的 {count} 个单位会被删除，无法撤销。',
+  },
+  tierBoardMenu: { eng: 'Board', chi: '榜单操作' },
+  tierSaving: { eng: 'Saving…', chi: '保存中…' },
+  tierSaved: { eng: 'Saved', chi: '已保存' },
+  tierSaveFailed: { eng: 'Not saved', chi: '保存失败' },
+  tierRetry: { eng: 'Retry', chi: '重试' },
+  tierConflict: {
+    eng: 'The tier lists were saved elsewhere meanwhile; the saved version is shown.',
+    chi: '夯拉榜刚在别处保存过，已显示保存的版本。',
+  },
+  tierLoadFailed: { eng: 'Could not load the tier lists', chi: '夯拉榜载入失败' },
+  tierEmpty: { eng: 'No boards yet.', chi: '还没有榜。' },
+  tierRemove: { eng: 'Remove from board', chi: '移出榜单' },
+  tierDropToRemove: { eng: 'Drop here to remove', chi: '拖到这里移出榜单' },
+  tierOnlyUnranked: { eng: 'Not on a board yet', chi: '只看未上榜' },
+  tierAddTo: { eng: 'Add to', chi: '加入到' },
+  tierAdded: { eng: 'Added to', chi: '已加入' },
+  tierNote: { eng: 'Note', chi: '备注' },
 } satisfies Record<string, Record<Lang, string>>
 
 export type UiStringKey = keyof typeof STRINGS
