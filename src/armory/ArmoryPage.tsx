@@ -5,7 +5,7 @@ import { flagUrl, thumbnailUrl } from '../assets'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { GameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
-import { resolveCard } from '../data/resolve'
+import { resolveCard, unitThumbnail } from '../data/resolve'
 import { gameModSlots } from '../data/gameMods'
 import type { UnitRow } from '../data/types'
 import { UnitCard } from '../card/UnitCard'
@@ -239,7 +239,8 @@ export function ArmoryPage() {
                       onClick={() => a.set({ unitId: u.Id, selection: {} })}
                     >
                       <span className="armory-tile-cost">{u.Cost}</span>
-                      <Thumb file={u.ThumbnailFileName} />
+                      {/* as in the game, the chosen unit's silhouette follows its options */}
+                      <Thumb file={unitThumbnail(db, u.Id, u.Id === a.unitId ? a.selection : undefined)} />
                       <span className="armory-tile-name">{u.HUDName ?? u.Name}</span>
                     </button>
                   ))}
@@ -309,8 +310,8 @@ function ArmoryCard({ unitId }: { unitId: number }) {
 }
 
 function Thumb({ file }: { file: string | null }) {
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const url = thumbnailUrl(file)
-  if (!url || failed) return <span className="armory-tile-img placeholder" />
-  return <img className="armory-tile-img" src={url} alt="" loading="lazy" onError={() => setFailed(true)} />
+  if (!url || failed === url) return <span className="armory-tile-img placeholder" />
+  return <img className="armory-tile-img" src={url} alt="" loading="lazy" onError={() => setFailed(url)} />
 }

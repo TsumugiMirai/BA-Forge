@@ -44,7 +44,7 @@ export function LogBoard() {
 
   function addEntry() {
     update((l) => {
-      const left = db && card ? logUnitFromCard(db, card) : emptyLogUnit()
+      const left = db && card ? logUnitFromCard(db, card, useAppStore.getState().selection) : emptyLogUnit()
       l.entries.push(emptyLogEntry(left))
     })
   }

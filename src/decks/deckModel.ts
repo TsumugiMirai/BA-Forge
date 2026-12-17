@@ -13,8 +13,8 @@
 
 import type { GameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
-import { resolveCard } from '../data/resolve'
-import type { CountryRow, OptionRow, SpecializationRow, UnitRow } from '../data/types'
+import { resolveCard, unitThumbnail } from '../data/resolve'
+import type { CountryRow, SpecializationRow, UnitRow } from '../data/types'
 import { costNumber } from '../cloud/cloudCards'
 
 export interface DeckTransport {
@@ -195,18 +195,6 @@ export function remaining(db: GameDb, deck: Deck, unitId: number): number {
 
 // ── A unit with its modifications ────────────────────────────────────────
 
-/** the chosen option of each of a unit's modification slots */
-function chosenOptions(db: GameDb, unitId: number, selection: VariantSelection): OptionRow[] {
-  const mods = [...(db.unitModifications.get(unitId) ?? [])].sort((a, b) => a.Order - b.Order || a.Id - b.Id)
-  const out: OptionRow[] = []
-  for (const mod of mods) {
-    const opts = [...(db.modificationOptions.get(mod.Id) ?? [])].sort((a, b) => a.Order - b.Order || a.Id - b.Id)
-    const opt = opts.find((o) => o.Id === selection[mod.Id]) ?? opts.find((o) => o.IsDefault) ?? opts[0]
-    if (opt) out.push(opt)
-  }
-  return out
-}
-
 export interface UnitVariant {
   name: string
   cost: number
@@ -223,14 +211,8 @@ export function unitVariant(db: GameDb, unitId: number, selection: VariantSelect
   let v = cache.get(key)
   if (!v) {
     const unit = db.units.get(unitId)!
-    const options = chosenOptions(db, unitId, selection)
-    let thumb = unit.ThumbnailFileName
-    for (const o of options) {
-      thumb = (o.ReplaceUnitId && db.units.get(o.ReplaceUnitId)?.ThumbnailFileName) || thumb
-      thumb = o.ThumbnailOverride || thumb
-    }
     const card = resolveCard(db, unitId, selection)
-    v = { name: card.name.trim(), cost: costNumber(card.cost) ?? unit.Cost, thumb }
+    v = { name: card.name.trim(), cost: costNumber(card.cost) ?? unit.Cost, thumb: unitThumbnail(db, unitId, selection) }
     cache.set(key, v)
   }
   return v

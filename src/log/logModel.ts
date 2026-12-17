@@ -5,7 +5,7 @@
 
 import type { GameDb } from '../data/db'
 import type { CardModel } from '../card/model'
-import { resolveCard, type VariantSelection } from '../data/resolve'
+import { resolveCard, unitThumbnail, type VariantSelection } from '../data/resolve'
 
 /** One combatant shown on a log row (killer on the left, victim on the right). */
 export interface LogUnit {
@@ -58,18 +58,18 @@ export function resolveLogUnit(
   selection: VariantSelection = {},
 ): LogUnit {
   const card = resolveCard(db, unitId, selection)
-  return logUnitFromCard(db, card)
+  return logUnitFromCard(db, card, selection)
 }
 
-/** Build a LogUnit from an already-resolved (possibly edited) card. */
-export function logUnitFromCard(db: GameDb, card: CardModel): LogUnit {
-  const unit = card.unitId != null ? db.units.get(card.unitId) : null
+/** Build a LogUnit from an already-resolved (possibly edited) card; its
+ *  silhouette is the one the game options in `selection` show. */
+export function logUnitFromCard(db: GameDb, card: CardModel, selection: VariantSelection = {}): LogUnit {
   return {
     id: newLogId(),
     unitId: card.unitId,
     name: card.name,
     points: card.cost,
-    logo: unit?.ThumbnailFileName ?? null,
+    logo: card.unitId != null ? unitThumbnail(db, card.unitId, selection) : null,
   }
 }
 

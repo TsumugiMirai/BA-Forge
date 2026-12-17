@@ -540,9 +540,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Entering an empty log auto-seeds a first entry from the current card and
     // opens edit mode so the user can build immediately.
     if (view === 'log' && get().log.entries.length === 0) {
-      const { db, card } = get()
+      const { db, card, selection } = get()
       if (db && card)
-        set({ log: { entries: [emptyLogEntry(logUnitFromCard(db, card))] }, editMode: true })
+        set({ log: { entries: [emptyLogEntry(logUnitFromCard(db, card, selection))] }, editMode: true })
     }
     const work = view === 'card' || view === 'log'
     set({
@@ -652,8 +652,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   resetLog() {
-    const { db, card, log, logPast } = get()
-    const entries = db && card ? [emptyLogEntry(logUnitFromCard(db, card))] : []
+    const { db, card, log, logPast, selection } = get()
+    const entries = db && card ? [emptyLogEntry(logUnitFromCard(db, card, selection))] : []
     const next = { entries, swapped: log.swapped }
     // which side is "yours" is a standing preference, not log content — keep it
     set({

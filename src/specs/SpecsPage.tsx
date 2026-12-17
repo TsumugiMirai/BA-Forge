@@ -3,6 +3,7 @@ import { useAppStore } from '../state/store'
 import { assetSrc, thumbnailUrl } from '../assets'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { GameDb } from '../data/db'
+import { unitThumbnail } from '../data/resolve'
 import type { CloudCardMeta } from '../cloud/cloudCards'
 import { cardCategory, costNumber } from '../cloud/cloudCards'
 import { CloudAuthError, CloudConflictError, CloudHttpError } from '../cloud/rest'
@@ -92,7 +93,7 @@ function resolveRef(db: GameDb, cards: Map<string, CloudCardMeta>, ref: SpecUnit
     return {
       ref,
       name: meta?.name ?? t(lang, 'deletedCard'),
-      thumb: assetSrc(meta?.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+      thumb: assetSrc(meta?.icon) || thumbnailUrl(unit ? unitThumbnail(db, unit.Id) : null),
       category: (meta && cardCategory(meta, unit?.CategoryType)) ?? OTHER,
       cost: costNumber(meta?.cost) ?? unit?.Cost ?? null,
       custom: true,
@@ -103,7 +104,7 @@ function resolveRef(db: GameDb, cards: Map<string, CloudCardMeta>, ref: SpecUnit
   return {
     ref,
     name: unit?.HUDName ?? unit?.Name ?? `#${ref.id}`,
-    thumb: thumbnailUrl(unit?.ThumbnailFileName ?? null),
+    thumb: thumbnailUrl(unit ? unitThumbnail(db, unit.Id) : null),
     category: unit?.CategoryType ?? OTHER,
     cost: unit?.Cost ?? null,
     custom: false,
@@ -923,7 +924,7 @@ function AddUnitsDialog(props: {
           name: c.name,
           sub: c.author,
           cost: costNumber(c.cost) ?? unit?.Cost ?? null,
-          thumb: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+          thumb: assetSrc(c.icon) || thumbnailUrl(unit ? unitThumbnail(db, unit.Id) : null),
         }))
     return db
       .armoryUnits()
@@ -935,7 +936,7 @@ function AddUnitsDialog(props: {
         name: u.HUDName ?? u.Name ?? `#${u.Id}`,
         sub: '',
         cost: u.Cost,
-        thumb: thumbnailUrl(u.ThumbnailFileName),
+        thumb: thumbnailUrl(unitThumbnail(db, u.Id)),
       }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, query, category, cards, db, lang])

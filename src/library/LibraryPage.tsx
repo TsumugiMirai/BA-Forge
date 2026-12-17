@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../state/store'
 import { assetSrc, thumbnailUrl } from '../assets'
 import type { GameDb } from '../data/db'
+import { unitThumbnail } from '../data/resolve'
 import { UnitCategoryLocKey, UnitCategoryType } from '../data/enums'
 import type { CloudCardMeta } from '../cloud/cloudCards'
 import { cardCategory, costNumber } from '../cloud/cloudCards'
@@ -47,7 +48,7 @@ function unitInfo(db: GameDb, unitId: number | null) {
   return {
     unitName: unit?.HUDName ?? unit?.Name ?? '',
     category: unit?.CategoryType ?? OTHER,
-    thumb: thumbnailUrl(unit?.ThumbnailFileName ?? null),
+    thumb: thumbnailUrl(unit ? unitThumbnail(db, unit.Id) : null),
     cost: unit?.Cost ?? null,
   }
 }

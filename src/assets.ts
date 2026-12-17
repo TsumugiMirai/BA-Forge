@@ -126,3 +126,12 @@ export function thumbnailUrl(name: string | null): string | null {
   const path = name.replace(/\\/g, '/').split('/').map(enc).join('/')
   return `${BASE}assets/thumbnails/${path}.${IMG}`
 }
+
+/** A unit thumbnail's address as a card stores it: the PNG, which assetSrc
+ *  shows as the published WebP copy. */
+export function thumbnailRef(name: string | null): string | null {
+  if (!name) return null
+  if (passthrough(name)) return name
+  const path = name.replace(/\\/g, '/').split('/').map(enc).join('/')
+  return `${BASE}assets/thumbnails/${path}.png`
+}

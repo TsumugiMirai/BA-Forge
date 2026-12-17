@@ -48,6 +48,7 @@ const BACK_LABEL: Partial<Record<string, UiStringKey>> = {
  *  and the card's panels on the right (below it on a phone). */
 export function CardMaker() {
   const card = useAppStore((s) => s.card)
+  const selection = useAppStore((s) => s.selection)
   const compact = useAppStore((s) => s.compact)
   const style = useAppStore((s) => s.style)
   const editMode = useAppStore((s) => s.editMode)
@@ -271,7 +272,7 @@ export function CardMaker() {
       </main>
 
       <aside className="sidebar right">
-        {!isLog && card && <ArsenalTile card={card} />}
+        {!isLog && card && <ArsenalTile card={card} selection={selection} />}
         {!isLog && <CardPanel />}
         {!isLog && card && <ModsEditor />}
         <ColorPanel />

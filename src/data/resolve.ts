@@ -526,13 +526,9 @@ export function cardOf(db: GameDb, resolved: ResolvedUnit): CardModel {
   return buildCardModel(db, resolved.loadout, resolved.weapons)
 }
 
-/** Resolve a unit + variant selection: the chosen options applied to the
- *  unit's rows, and its weapons merged with their ammunition. */
-export function resolveUnit(db: GameDb, unitId: number, selection: VariantSelection = {}): ResolvedUnit {
-  let unit = db.units.get(unitId)
-  if (!unit) throw new Error(`Unknown unit ${unitId}`)
-  const baseCost = unit.Cost
-
+/** The option chosen in each of a unit's modifications, in modification
+ *  order: the selected one, else the default (IsDefault, else the first). */
+export function chosenOptions(db: GameDb, unitId: number, selection: VariantSelection = {}): OptionRow[] {
   const mods = [...(db.unitModifications.get(unitId) ?? [])].sort(
     (a, b) => a.Order - b.Order || a.Id - b.Id,
   )
@@ -545,6 +541,31 @@ export function resolveUnit(db: GameDb, unitId: number, selection: VariantSelect
     const opt = opts.find((o) => o.Id === sel) ?? opts.find((o) => o.IsDefault) ?? opts[0]
     if (opt) chosen.push(opt)
   }
+  return chosen
+}
+
+/** The unit's silhouette (a Labels/Icons file name) with these options, as
+ *  the game's arsenal, battlegroup and shop cards show it: ApplyCurrentMods
+ *  sets CurrentThumbnail to the ThumbnailOverride of the chosen option that
+ *  has one, else to the unit's own ThumbnailFileName, and the arsenal card
+ *  loads it again whenever an option changes (1.5.0). A unit an option swaps
+ *  in (ReplaceUnitId) does not bring its own picture to these cards; no unit
+ *  has overrides in two slots. */
+export function unitThumbnail(db: GameDb, unitId: number, selection: VariantSelection = {}): string | null {
+  const unit = db.units.get(unitId)
+  if (!unit) return null
+  for (const opt of chosenOptions(db, unitId, selection)) if (opt.ThumbnailOverride) return opt.ThumbnailOverride
+  return unit.ThumbnailFileName
+}
+
+/** Resolve a unit + variant selection: the chosen options applied to the
+ *  unit's rows, and its weapons merged with their ammunition. */
+export function resolveUnit(db: GameDb, unitId: number, selection: VariantSelection = {}): ResolvedUnit {
+  let unit = db.units.get(unitId)
+  if (!unit) throw new Error(`Unknown unit ${unitId}`)
+  const baseCost = unit.Cost
+
+  const chosen = chosenOptions(db, unitId, selection)
 
   for (const opt of chosen) {
     if (opt.ReplaceUnitId) {

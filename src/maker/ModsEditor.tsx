@@ -6,6 +6,8 @@ import { assetSrc, iconUrl, isOptionPicture, optionPictureUrl, thumbnailUrl, wea
 import { getCloudCard } from '../cloud/cloudCards'
 import { parseSavedCardFile } from '../state/savedCards'
 import { DEFAULT_SLOT_ICON, makeGameSlotsCustom } from '../data/gameMods'
+import type { VariantSelection } from '../data/resolve'
+import { unitThumbnail } from '../data/resolve'
 import { ModificationsPanel } from '../ui/ModificationsPanel'
 import type { ModSlot } from '../ui/ModificationsPanel'
 import { VariantPanel } from '../ui/VariantPanel'
@@ -62,8 +64,8 @@ export function ModsEditor() {
 
   // the cards to take weapons from: the online library and this browser's
   const cardItems = useMemo<{ items: PickerItem[]; groups: { key: string; label: string }[] }>(() => {
-    const thumb = (icon: string | null | undefined, unit: number | null) =>
-      assetSrc(icon) || thumbnailUrl(unit != null ? (db?.units.get(unit)?.ThumbnailFileName ?? null) : null)
+    const thumb = (icon: string | null | undefined, unit: number | null, selection?: VariantSelection) =>
+      assetSrc(icon) || thumbnailUrl(unit != null && db ? unitThumbnail(db, unit, selection) : null)
     return {
       items: [
         ...cloudCards.map((c) => ({
@@ -77,7 +79,7 @@ export function ModsEditor() {
           key: `local:${s.id}`,
           label: s.name,
           sub: s.card.cost,
-          url: thumb(s.card.icon, s.card.unitId),
+          url: thumb(s.card.icon, s.card.unitId, s.selection),
           group: 'local',
         })),
       ],

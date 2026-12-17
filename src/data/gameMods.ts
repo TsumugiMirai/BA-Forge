@@ -3,11 +3,11 @@
 
 import type { GameDb } from './db'
 import type { VariantSelection } from './resolve'
-import { fillMissileFlags, resolveCard } from './resolve'
+import { fillMissileFlags, resolveCard, unitThumbnail } from './resolve'
 import type { ModSlot } from '../ui/ModificationsPanel'
 import type { BaseGroup, CardModel, CardModSlot, WeaponModel } from '../card/model'
 import { BASE_FIELDS, BASE_GROUPS } from '../card/model'
-import { iconUrl, optionPictureUrl, weaponIconUrl } from '../assets'
+import { iconUrl, optionPictureUrl, thumbnailRef, weaponIconUrl } from '../assets'
 import { OPTION_ICON_FILES, OPTION_PICTURE_FIXES, OPTION_PICTURES } from './optionIcons'
 
 /** slot icons by Modifications.Type, as in the game */
@@ -94,7 +94,15 @@ function optionWeapons(lists: WeaponModel[][]): number[][] {
 export function makeGameSlotsCustom(db: GameDb, card: CardModel, unitId: number, selection: VariantSelection) {
   const slots = gameModSlots(db, unitId, selection)
   const mods = customModSlots(slots)
-  const variant = (sel: VariantSelection) => fillMissileFlags(db, resolveCard(db, unitId, sel))
+  // an option that brings another silhouette (the game's ThumbnailOverride)
+  // carries it; the card's own stays what the chosen options show
+  const ownThumb = unitThumbnail(db, unitId, selection)
+  const variant = (sel: VariantSelection) => {
+    const c = fillMissileFlags(db, resolveCard(db, unitId, sel))
+    const thumb = unitThumbnail(db, unitId, sel)
+    if (thumb !== ownThumb) c.icon = thumbnailRef(thumb)
+    return c
+  }
   const current = variant(selection).weapons
   const inPlace = current.length === card.weapons.length
   // each property group goes to the first slot whose options change it

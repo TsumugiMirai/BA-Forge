@@ -6,7 +6,7 @@ import type { SpecUnitRef } from '../cloud/specs'
 import { fetchCard } from '../cloud/cardCache'
 import { parseSavedCardFile } from '../state/savedCards'
 import type { VariantSelection } from '../data/resolve'
-import { resolveCard } from '../data/resolve'
+import { resolveCard, unitThumbnail } from '../data/resolve'
 import { gameModSlots, makeGameSlotsCustom } from '../data/gameMods'
 import type { CardModel } from '../card/model'
 import { chooseModOption } from '../card/model'
@@ -225,7 +225,7 @@ export function CardPreview({
                   {shown(card)}
                 </ScaledCard>
                 <div className="card-viewer-side">
-                  <ArsenalTile card={card} />
+                  <ArsenalTile card={card} selection={main.tileSelection} />
                   {main.slots.length > 0 && <ModificationsPanel slots={main.slots} onSelect={main.pick} />}
                 </div>
               </>
@@ -316,7 +316,9 @@ function usePreviewCard(ref: SpecUnitRef | null) {
     })
   }
 
-  return { card, failed: failed || missing, slots, pick, selection }
+  // the game options the shown card's own silhouette comes from
+  const tileSelection = ref?.source === 'unit' ? selection : (loaded?.selection ?? {})
+  return { card, failed: failed || missing, slots, pick, selection, tileSelection }
 }
 
 function plainNumber(text: string): number | null {
@@ -459,7 +461,7 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
         ref: { source: 'unit', id: u.Id } as SpecUnitRef,
         label: u.HUDName ?? u.Name ?? `#${u.Id}`,
         sub: String(u.Cost ?? ''),
-        url: thumbnailUrl(u.ThumbnailFileName),
+        url: thumbnailUrl(unitThumbnail(db, u.Id)),
         category: u.CategoryType as number | null,
         country: u.CountryId as number | null,
         specs: [...(db.unitSpecs.get(u.Id) ?? [])],
@@ -471,7 +473,7 @@ function ComparePicker(props: { category: number | null; onPick(ref: SpecUnitRef
         ref: { source: 'card', id: c.id } as SpecUnitRef,
         label: c.name,
         sub: c.cost ?? '',
-        url: assetSrc(c.icon) || thumbnailUrl(unit?.ThumbnailFileName ?? null),
+        url: assetSrc(c.icon) || thumbnailUrl(unit ? unitThumbnail(db, unit.Id) : null),
         category: cardCategory(c, unit?.CategoryType),
         country: null as number | null,
         specs: cardSpecs.get(c.id.toLowerCase()) ?? [],

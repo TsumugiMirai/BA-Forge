@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '../state/store'
 import { thumbnailUrl } from '../assets'
-import { resolveCard, type VariantSelection } from '../data/resolve'
+import { resolveCard, unitThumbnail, type VariantSelection } from '../data/resolve'
 import { t } from './i18n'
 
 interface Props {
@@ -99,7 +99,7 @@ export function LogUnitPicker({ onPick, onUpload, onClear, onCancel }: Props) {
                   title={u.HUDName ?? undefined}
                   onClick={() => choose(u.Id)}
                 >
-                  <Thumb file={u.ThumbnailFileName} name={u.HUDName ?? u.Name ?? ''} />
+                  <Thumb file={unitThumbnail(db, u.Id)} name={u.HUDName ?? u.Name ?? ''} />
                   <span className="picker-icon-label">{u.HUDName ?? u.Name}</span>
                 </button>
               ))}
@@ -116,7 +116,7 @@ export function LogUnitPicker({ onPick, onUpload, onClear, onCancel }: Props) {
           <>
             <div className="log-variant-preview">
               <Thumb
-                file={preview?.unitId != null ? db.units.get(preview.unitId)?.ThumbnailFileName ?? null : null}
+                file={preview?.unitId != null ? unitThumbnail(db, preview.unitId, selection) : null}
                 name={preview?.name ?? ''}
               />
               <div className="log-variant-preview-text">
