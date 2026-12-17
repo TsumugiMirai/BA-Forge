@@ -4,16 +4,19 @@ import { create } from 'zustand'
 import { useAppStore } from '../state/store'
 import type { GameDb } from '../data/db'
 import type { VariantSelection } from '../data/resolve'
+import { resolveCard } from '../data/resolve'
 import { gameModSlots, prettyModName } from '../data/gameMods'
 import type { UnitRow } from '../data/types'
 import { unitVariant } from '../decks/deckModel'
+import { UnitCard } from '../card/UnitCard'
+import { CardView } from '../card/cardContext'
 import { flagUrl, thumbnailUrl } from '../assets'
 import { isSuper } from '../auth/auth'
 import { AuthGate } from '../auth/AuthForm'
 import { CATEGORIES, categoryName } from '../armory/ArmoryPage'
 import { filterBySearch } from '../armory/search'
 import { ModificationsPanel } from '../ui/ModificationsPanel'
-import { confirmDialog, promptDialog } from '../ui/dialogs'
+import { confirmDialog, openDialog, promptDialog } from '../ui/dialogs'
 import { showToast } from '../ui/ToastHost'
 import type { UiStringKey } from '../ui/i18n'
 import { t } from '../ui/i18n'
@@ -23,11 +26,14 @@ import {
   addEntry,
   boardSize,
   categoriesOf,
+  exportTierBoardsJson,
   findEntry,
   flushTiers,
+  importTierBoards,
   loadTiers,
   moveEntry,
   orderBoards,
+  parseTierImport,
   redo,
   removeBoard,
   removeEntry,
@@ -191,6 +197,8 @@ function TierEditor({ owner }: { owner: string }) {
   const canUndo = useTiers((s) => s.past.length > 0)
   const canRedo = useTiers((s) => s.future.length > 0)
   const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [importing, setImporting] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
 
   // the boards are loaded once (another account's are forgotten first)
   useEffect(() => {
@@ -258,6 +266,63 @@ function TierEditor({ owner }: { owner: string }) {
     if (name) renameCategory(cat, name)
   }
 
+  const doExport = () => {
+    const json = exportTierBoardsJson()
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `ba-tier-boards-${new Date().toISOString().slice(0, 10)}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast(say('tierExportDone'), 'ok')
+  }
+
+  const onImportFile = async (file: File | undefined) => {
+    if (!file) return
+    let parsed: ReturnType<typeof parseTierImport>
+    try {
+      const text = await file.text()
+      parsed = parseTierImport(JSON.parse(text))
+    } catch (e) {
+      showToast(`${say('tierImportBadFile')}: ${e instanceof Error ? e.message : String(e)}`, 'error')
+      return
+    }
+    const hasExisting = boards.length > 0
+    const body = (hasExisting ? say('tierImportBody') : say('tierImportBodyEmpty'))
+      .replace('{boards}', String(parsed.boards.length))
+      .replace('{entries}', String(parsed.entries))
+    const r = await openDialog({
+      title: say('tierImportTitle'),
+      body,
+      choices: hasExisting
+        ? [
+            { key: 'cancel', label: say('cancel') },
+            { key: 'replace', label: say('tierImportReplace'), kind: 'danger' },
+            { key: 'merge', label: say('tierImportMerge'), kind: 'primary' },
+          ]
+        : [
+            { key: 'cancel', label: say('cancel') },
+            { key: 'merge', label: say('tierImportConfirm'), kind: 'primary' },
+          ],
+    })
+    if (r.key !== 'merge' && r.key !== 'replace') return
+    setImporting(true)
+    try {
+      const res = await importTierBoards(parsed.boards, r.key)
+      showToast(
+        say('tierImportDone')
+          .replace('{created}', String(res.created))
+          .replace('{updated}', String(res.updated)),
+        'ok',
+      )
+    } catch (e) {
+      failed(e)
+    } finally {
+      setImporting(false)
+    }
+  }
+
   return (
     <div className="tier-page">
       <section className="tier-main">
@@ -280,10 +345,35 @@ function TierEditor({ owner }: { owner: string }) {
           </div>
           <span className="tier-spacer" />
           <SaveState />
-          <button className="tier-icon-button" title={t(lang, 'undo')} aria-label={t(lang, 'undo')} disabled={!canUndo} onClick={undo}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              void onImportFile(f)
+            }}
+          />
+          <button
+            className="tier-bar-button"
+            disabled={importing}
+            onClick={() => fileRef.current?.click()}
+          >
+            {t(lang, importing ? 'tierImporting' : 'tierImport')}
+          </button>
+          <button
+            className="tier-bar-button"
+            disabled={importing || boards.length === 0}
+            onClick={doExport}
+          >
+            {t(lang, 'tierExport')}
+          </button>
+          <button className="tier-icon-button" title={t(lang, 'undo')} aria-label={t(lang, 'undo')} disabled={!canUndo || importing} onClick={undo}>
             ↶
           </button>
-          <button className="tier-icon-button" title={t(lang, 'redo')} aria-label={t(lang, 'redo')} disabled={!canRedo} onClick={redo}>
+          <button className="tier-icon-button" title={t(lang, 'redo')} aria-label={t(lang, 'redo')} disabled={!canRedo || importing} onClick={redo}>
             ↷
           </button>
         </div>
@@ -729,10 +819,12 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
     targets.some((b) => b.id === lastBoard) ? lastBoard : (targets[0]?.id ?? null),
   )
   const [note, setNote] = useState(entry?.note ?? '')
+  const [compact, setCompact] = useState(true)
 
   const unitId = entry ? entry.unitId : state.mode === 'add' ? state.unitId : -1
   const selection = entry ? entry.selection : picked
   const info = tileInfo(db, unitId, selection)
+  const card = useMemo(() => (db.units.has(unitId) ? resolveCard(db, unitId, selection) : null), [db, unitId, selection])
   const slots = useMemo(() => (db.units.has(unitId) ? gameModSlots(db, unitId, selection) : []), [db, unitId, selection])
 
   const saveNote = () => {
@@ -776,12 +868,34 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
   return (
     <div className="crop-overlay dialog-overlay tier-dialog-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className="confirm-dialog tier-dialog" role="dialog" aria-modal="true" aria-label={info.name}>
-        <h3>{info.name}</h3>
-        <div className="tier-dialog-top">
-          <div className="tier-tile static">
-            <UnitFace info={info} label={info.config} />
+        <div className="tier-dialog-layout">
+          <div className="tier-dialog-card-col">
+            {card ? (
+              <>
+                <div className="tier-dialog-card-bar">
+                  <div className="seg">
+                    <button className={compact ? 'active' : ''} onClick={() => setCompact(true)}>
+                      {t(lang, 'compact')}
+                    </button>
+                    <button className={!compact ? 'active' : ''} onClick={() => setCompact(false)}>
+                      {t(lang, 'expanded')}
+                    </button>
+                  </div>
+                </div>
+                <div className="tier-dialog-card-frame">
+                  <CardView value={{ readOnly: true, compact, colors: card.textColors ?? {} }}>
+                    <UnitCard card={card} />
+                  </CardView>
+                </div>
+              </>
+            ) : (
+              <div className="tier-tile static">
+                <UnitFace info={info} label={info.config} />
+              </div>
+            )}
           </div>
-          <div className="tier-dialog-side">
+          <div className="tier-dialog-panel">
+            <h3>{info.name}</h3>
             {state.mode === 'add' && (
               <label className="tier-dialog-field">
                 <span>{t(lang, 'tierAddTo')}</span>
@@ -807,52 +921,52 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
                 </button>
               ))}
             </div>
+            <ModificationsPanel
+              className="tier-dialog-mods"
+              slots={slots}
+              onSelect={(slot, option) => {
+                const next = { ...selection, [Number(slot)]: Number(option) }
+                if (entry) updateEntry(entry.id, { selection: next })
+                else setPicked(next)
+              }}
+            />
+            {entry && (
+              <textarea
+                className="cloud-input tier-note"
+                rows={8}
+                value={note}
+                placeholder={t(lang, 'tierNote')}
+                onChange={(e) => setNote(e.target.value)}
+                onBlur={saveNote}
+              />
+            )}
+            <div className="confirm-actions">
+              {db.units.has(unitId) && (
+                <button
+                  onClick={() => {
+                    saveNote()
+                    openDetails(unitId, selection, 'tier')
+                  }}
+                >
+                  {t(lang, 'unitDetails')}
+                </button>
+              )}
+              {entry && (
+                <button
+                  className="danger"
+                  onClick={() => {
+                    removeEntry(entry.id)
+                    onClose()
+                  }}
+                >
+                  {t(lang, 'tierRemove')}
+                </button>
+              )}
+              <button className="primary" onClick={close}>
+                {t(lang, 'close')}
+              </button>
+            </div>
           </div>
-        </div>
-        <ModificationsPanel
-          className="tier-dialog-mods"
-          slots={slots}
-          onSelect={(slot, option) => {
-            const next = { ...selection, [Number(slot)]: Number(option) }
-            if (entry) updateEntry(entry.id, { selection: next })
-            else setPicked(next)
-          }}
-        />
-        {entry && (
-          <textarea
-            className="cloud-input tier-note"
-            rows={3}
-            value={note}
-            placeholder={t(lang, 'tierNote')}
-            onChange={(e) => setNote(e.target.value)}
-            onBlur={saveNote}
-          />
-        )}
-        <div className="confirm-actions">
-          {db.units.has(unitId) && (
-            <button
-              onClick={() => {
-                saveNote()
-                openDetails(unitId, selection, 'tier')
-              }}
-            >
-              {t(lang, 'unitDetails')}
-            </button>
-          )}
-          {entry && (
-            <button
-              className="danger"
-              onClick={() => {
-                removeEntry(entry.id)
-                onClose()
-              }}
-            >
-              {t(lang, 'tierRemove')}
-            </button>
-          )}
-          <button className="primary" onClick={close}>
-            {t(lang, 'close')}
-          </button>
         </div>
       </div>
     </div>

@@ -6,8 +6,15 @@
 
 import { create } from 'zustand'
 import type { VariantSelection } from '../data/resolve'
-import type { TierBoardRow, TierEntry } from '../cloud/tiers'
-import { createTierBoard, deleteTierBoard, listTierBoards, saveTierBoards } from '../cloud/tiers'
+import type { TierBoardInput, TierBoardRow, TierEntry } from '../cloud/tiers'
+import {
+  createTierBoard,
+  createTierBoards,
+  deleteTierBoard,
+  deleteTierBoards,
+  listTierBoards,
+  saveTierBoards,
+} from '../cloud/tiers'
 import { CloudConflictError } from '../cloud/rest'
 import { useAppStore } from '../state/store'
 import { showToast } from '../ui/ToastHost'
@@ -386,6 +393,145 @@ export async function removeBoard(id: number): Promise<void> {
       lastBoard: s.lastBoard === id ? null : s.lastBoard,
     }
   })
+}
+
+// ── Import / Export JSON ─────────────────────────────────────────────────
+
+export interface ParsedTierImport {
+  boards: TierBoardInput[]
+  entries: number
+}
+
+/** Validate and normalize an imported JSON value into TierBoardInput[]. */
+export function parseTierImport(raw: unknown): ParsedTierImport {
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as { boards?: unknown }).boards)
+      ? (raw as { boards: unknown[] }).boards
+      : null
+  if (!list) throw new Error('Expected an array of boards')
+  const boards: TierBoardInput[] = []
+  let entries = 0
+  list.forEach((item, idx) => {
+    if (!item || typeof item !== 'object') return
+    const b = item as Partial<TierBoardInput>
+    const name = typeof b.name === 'string' ? b.name.trim() : ''
+    if (!name) return
+    const category = typeof b.category === 'string' ? b.category.trim() : ''
+    const sort = typeof b.sort === 'number' && Number.isFinite(b.sort) ? Math.round(b.sort) : idx + 1
+    const tiers: TierEntry[][] = TIER_NAMES.map(() => [])
+    if (Array.isArray(b.tiers)) {
+      b.tiers.forEach((tierList, ti) => {
+        if (!Array.isArray(tierList)) return
+        const into = tiers[Math.min(ti, tiers.length - 1)]!
+        for (const e of tierList) {
+          const entry = cleanEntry(e)
+          if (entry) {
+            into.push(entry)
+            entries += 1
+          }
+        }
+      })
+    }
+    boards.push({ category, name, sort, tiers })
+  })
+  if (boards.length === 0) throw new Error('No valid boards found')
+  return { boards, entries }
+}
+
+/** Serialize current boards in display order as TierBoardInput[] JSON. */
+export function exportTierBoardsJson(): string {
+  const payload: TierBoardInput[] = orderBoards(get().boards).map((b, i) => ({
+    category: b.category,
+    name: b.name,
+    sort: i + 1,
+    tiers: b.tiers,
+  }))
+  return JSON.stringify(payload, null, 2)
+}
+
+/**
+ * Import boards into the server:
+ * - 'merge': update boards matching (category, name) and create new ones; untouched boards remain.
+ * - 'replace': create all imported boards first, then remove old boards.
+ */
+export async function importTierBoards(
+  inputs: TierBoardInput[],
+  mode: 'merge' | 'replace',
+): Promise<{ created: number; updated: number; deleted: number }> {
+  await settle()
+  const state = get()
+  if (mode === 'replace') {
+    const oldIds = state.boards.map((b) => b.id)
+    const createdRows = await createTierBoards(inputs)
+    if (oldIds.length > 0) await deleteTierBoards(oldIds)
+    const boards = createdRows.map(fromRow)
+    const cats = categoriesOf(boards)
+    set({
+      boards,
+      versions: Object.fromEntries(createdRows.map((r) => [r.id, r.version])),
+      dirty: [],
+      saveError: null,
+      past: [],
+      future: [],
+      category: cats[0] ?? null,
+      lastBoard: boards[0]?.id ?? null,
+    })
+    return { created: createdRows.length, updated: 0, deleted: oldIds.length }
+  }
+
+  const keyOf = (category: string, name: string) => `${category}\0${name}`
+  const existingByKey = new Map(state.boards.map((b) => [keyOf(b.category, b.name), b]))
+  const toUpdate: (TierBoardInput & { id: number; version: number })[] = []
+  const toCreate: TierBoardInput[] = []
+  const seenKeys = new Set<string>()
+  for (const input of inputs) {
+    const k = keyOf(input.category, input.name)
+    const hit = !seenKeys.has(k) ? existingByKey.get(k) : undefined
+    seenKeys.add(k)
+    if (hit) {
+      toUpdate.push({ ...input, id: hit.id, version: state.versions[hit.id] ?? 1 })
+    } else {
+      toCreate.push(input)
+    }
+  }
+
+  let updatedRows: TierBoardRow[] = []
+  if (toUpdate.length > 0) {
+    try {
+      updatedRows = await saveTierBoards(toUpdate)
+    } catch (e) {
+      if (e instanceof CloudConflictError) {
+        showToast(t(useAppStore.getState().lang, 'tierConflict'), 'error')
+        const owner = get().owner
+        if (owner) await loadTiers(owner)
+      }
+      throw e
+    }
+  }
+  const createdRows = toCreate.length > 0 ? await createTierBoards(toCreate) : []
+
+  const updatedMap = new Map(updatedRows.map((r) => [r.id, r]))
+  const nextBoards = [
+    ...state.boards.map((b) => (updatedMap.has(b.id) ? fromRow(updatedMap.get(b.id)!) : b)),
+    ...createdRows.map(fromRow),
+  ]
+  const nextVersions: Record<number, number> = { ...state.versions }
+  for (const r of updatedRows) nextVersions[r.id] = r.version
+  for (const r of createdRows) nextVersions[r.id] = r.version
+  const firstCat = inputs[0]?.category
+  const cats = categoriesOf(nextBoards)
+  set({
+    boards: nextBoards,
+    versions: nextVersions,
+    dirty: [],
+    saveError: null,
+    past: [],
+    future: [],
+    category: firstCat != null && cats.includes(firstCat) ? firstCat : (cats[0] ?? null),
+    lastBoard: createdRows[0]?.id ?? updatedRows[0]?.id ?? state.lastBoard,
+  })
+  return { created: createdRows.length, updated: updatedRows.length, deleted: 0 }
 }
 
 // ── Saving ───────────────────────────────────────────────────────────────

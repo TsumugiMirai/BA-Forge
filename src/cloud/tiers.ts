@@ -50,8 +50,22 @@ export async function createTierBoard(input: TierBoardInput): Promise<TierBoardR
   return rows[0]
 }
 
+export async function createTierBoards(inputs: TierBoardInput[]): Promise<TierBoardRow[]> {
+  if (inputs.length === 0) return []
+  return await request<TierBoardRow[]>(
+    endpoint(TABLE, ''),
+    { method: 'POST', headers: headers({ Prefer: 'return=representation' }), body: JSON.stringify(inputs) },
+    TABLE,
+  )
+}
+
 export async function deleteTierBoard(id: number): Promise<void> {
   await request<null>(endpoint(TABLE, `?id=eq.${id}`), { method: 'DELETE', headers: headers() }, TABLE)
+}
+
+export async function deleteTierBoards(ids: number[]): Promise<void> {
+  if (ids.length === 0) return
+  await request<null>(endpoint(TABLE, `?id=in.(${ids.join(',')})`), { method: 'DELETE', headers: headers() }, TABLE)
 }
 
 /** Save several boards in one go (all or nothing), each only if nobody saved

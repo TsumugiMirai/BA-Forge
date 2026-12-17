@@ -530,6 +530,24 @@ const STRINGS = {
   tierAddTo: { eng: 'Add to', chi: '加入到' },
   tierAdded: { eng: 'Added to', chi: '已加入' },
   tierNote: { eng: 'Note', chi: '备注' },
+  tierImport: { eng: 'Import JSON', chi: '导入 JSON' },
+  tierExport: { eng: 'Export JSON', chi: '导出 JSON' },
+  tierImporting: { eng: 'Importing…', chi: '导入中…' },
+  tierImportTitle: { eng: 'Import tier boards', chi: '导入夯拉榜 JSON' },
+  tierImportBody: {
+    eng: 'Found {boards} boards ({entries} entries). Merge updates boards with the same category and name; Replace deletes all existing boards first.',
+    chi: '读取到 {boards} 个榜（共 {entries} 条）。「合并更新」会按分类与榜名更新或新增，保留其余旧榜；「清空替换」会先删除当前全部旧榜。',
+  },
+  tierImportBodyEmpty: {
+    eng: 'Import {boards} boards ({entries} entries) into the tier lists?',
+    chi: '确认导入 {boards} 个榜（共 {entries} 条）到夯拉榜？',
+  },
+  tierImportMerge: { eng: 'Merge & update', chi: '合并更新' },
+  tierImportReplace: { eng: 'Replace all', chi: '清空替换' },
+  tierImportConfirm: { eng: 'Import', chi: '确认导入' },
+  tierImportBadFile: { eng: 'Invalid tier JSON', chi: 'JSON 格式无效' },
+  tierImportDone: { eng: 'Imported ({created} added, {updated} updated)', chi: '导入完成（新增 {created} 个榜，更新 {updated} 个榜）' },
+  tierExportDone: { eng: 'Tier boards exported', chi: '已导出 JSON 备份' },
 } satisfies Record<string, Record<Lang, string>>
 
 export type UiStringKey = keyof typeof STRINGS
