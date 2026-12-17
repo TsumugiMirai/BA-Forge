@@ -12,6 +12,7 @@ const STRINGS = {
     chi: '旧版卡片样式（隐藏归队计时、武器消音/近战图标与弹药制导图标）',
   },
   edit: { eng: 'Edit', chi: '编辑' },
+  unitDetails: { eng: 'Unit details', chi: '单位详情' },
   editing: { eng: 'Editing…', chi: '编辑中…' },
   portrait: { eng: 'Import...', chi: '导入图片…' },
   reset: { eng: 'Reset', chi: '重置' },

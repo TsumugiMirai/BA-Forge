@@ -54,6 +54,7 @@ export function CardPreview({
   const lang = useAppStore((s) => s.lang)
   const openInMaker = useAppStore((s) => s.openInMaker)
   const openCloudInMaker = useAppStore((s) => s.openCloudInMaker)
+  const openDetails = useAppStore((s) => s.openDetails)
   const [compact, setCompact] = useState(true)
   const main = usePreviewCard(unitRef)
   const card = main.card
@@ -146,6 +147,16 @@ export function CardPreview({
           {!comparing && (
             <button disabled={!card} title={t(lang, 'compareHint')} onClick={() => setPicking(true)}>
               {t(lang, 'compare')}
+            </button>
+          )}
+          {unitRef.source === 'unit' && db.units.has(unitRef.id) && (
+            <button
+              onClick={() => {
+                onClose()
+                openDetails(unitRef.id, main.selection, returnTo)
+              }}
+            >
+              {t(lang, 'unitDetails')}
             </button>
           )}
           <button className="primary" disabled={!card} onClick={edit}>

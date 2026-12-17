@@ -50,11 +50,23 @@ const INFANTRY_WEIGHT_PER_SOLDIER = 125
 // that the chosen options add to (AAVP MICLIC's CATFAE loadout +400 s); its
 // sibling TimeModifierRefund belongs to the *repurchase* path (a unit returned to
 // base alive, RepurchaseDelayFloor 30 + 0.5 × cost) and is NOT this stat.
-// PlanesDeathPenalty is 0, so aircraft use the same formula.
 // Checks out against the in-game reference card: Spetsnaz GRU, 110 pts,
 // modifier 0 → 420 + 1.5 × 110 = 585 s = 9:45. New-style only; editable per card.
+// Aircraft (the Aircrafts category) have their own formulas; see refundTimers.
 const RTB_DELAY_FLOOR = 420
 const RTB_COST_MULTIPLIER = 1.5
+// GameConfig's "Refund" block and SupplyConfig (unchanged through 1.5.0):
+// RepurchaseDelayFloor 30, RepurchaseDelayMultiplier 0.5, MaximumRefundPercent
+// 90, PlanesRefundFloor 60, PlanesRefundAmmoCoeff_K 1 / _P 5,
+// PlanesDeathRefundMultiplier 2.5; a supply point costs 0.04 points.
+const REPURCHASE_FLOOR = 30
+const REPURCHASE_MULTIPLIER = 0.5
+const MAX_REFUND_SHARE = 0.9
+const PLANE_REFUND_FLOOR = 60
+const PLANE_AMMO_POWER = 5
+const PLANE_DEATH_MULTIPLIER = 2.5
+/** points per supply point (SupplyConfig AmmoCostMultiplier 4 / 100) */
+export const SUPPLY_POINT_COST = 0.04
 
 /** Green highlight used for the CQC/Suppressed weapon icons. */
 const TRAIT_GREEN = '#7cff81'
@@ -69,7 +81,7 @@ const SELF_PROPELLED_TRAJECTORY_MIN = 110
 // compact weapon row shows their range on the weapon itself (the "Distance"
 // pill of UnitWeaponCompactInfo, max of the three ranges × 2); bombs
 // (400/410) get none.
-const MISSILE_TRAJECTORIES = new Set([100, 110, 120, 200, 300, 666])
+export const MISSILE_TRAJECTORIES = new Set([100, 110, 120, 200, 300, 666])
 
 /** first-seen trajectory per game icon, for cards saved before
  *  AmmoModel.missile existed */
@@ -120,7 +132,7 @@ export function fillMissileFlags(db: GameDb, card: CardModel): CardModel {
  *  can carry several (SEAD missiles like AGM-88 HARM are both anti-radiation and
  *  fire-and-forget). The sprites carry their own color (semi-active radar red,
  *  fire-and-forget green, anti-radar amber), so they render untinted. */
-const SEEKER_GUIDANCE: Record<number, { icon: string; key: string; fallback: string }[]> = {
+export const SEEKER_GUIDANCE: Record<number, { icon: string; key: string; fallback: string }[]> = {
   10: [{ icon: 'FF_Icon', key: 'ui_enum_seeker_ff', fallback: 'Fire-and-Forget' }],
   50: [{ icon: 'Terninal_Guidance_Icon', key: 'ui_enum_seeker_terminal', fallback: 'Terminal Guidance' }],
   100: [{ icon: 'Semi_Active_Icon', key: 'ui_enum_seeker_sa', fallback: 'Semi-Active' }],
@@ -167,29 +179,29 @@ const PLANE_STAT_STEP = 5
 /** Ammunitions.IsTopArmorArmorAttack: lofted shots this steep hit top armor */
 const TOP_ATTACK_LOFT_ANGLE = 30
 
-function fmt(n: number | null | undefined, digits = ROUND_DIGITS): string {
+export function fmt(n: number | null | undefined, digits = ROUND_DIGITS): string {
   if (n == null || Number.isNaN(n)) return EMPTY_VALUE
   const r = Number(n.toFixed(digits))
   return String(r)
 }
 
-function fmtInt(n: number | null | undefined): string {
+export function fmtInt(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return EMPTY_VALUE
   return String(Math.round(n))
 }
 
 /** "2 - 3" for min/max pairs, collapsing when equal. */
-function minMax(min: number, max: number, digits = ROUND_DIGITS): string {
+export function minMax(min: number, max: number, digits = ROUND_DIGITS): string {
   if (min === max || min <= 0) return fmt(max, digits)
   return `${fmt(min, digits)} - ${fmt(max, digits)}`
 }
 
-function effRange(n: number): number {
+export function effRange(n: number): number {
   return n * EFFECTIVE_RANGE_MULTIPLIER
 }
 
 /** UtilsClass.RoundToNearestMultiple: halves round away from zero. */
-function roundToMultiple(n: number, step = VALUE_STEP): number {
+export function roundToMultiple(n: number, step = VALUE_STEP): number {
   const q = n / step
   return (q < 0 ? -Math.round(-q) : Math.round(q)) * step
 }
@@ -197,7 +209,7 @@ function roundToMultiple(n: number, step = VALUE_STEP): number {
 /** WeaponHelper.CanDisplayDamagePerSecond: rifles, SMGs and machine guns,
  *  shotguns, autocannons, AA and plane guns, gun pods. Their damage column
  *  shows damage per second ("12.5/s") instead of damage per hit. */
-function canDisplayDps(weaponType: number): boolean {
+export function canDisplayDps(weaponType: number): boolean {
   return (
     (weaponType >= 1 && weaponType <= 6) ||
     (weaponType >= 25 && weaponType <= 30) ||
@@ -210,7 +222,7 @@ function canDisplayDps(weaponType: number): boolean {
 /** WeaponHelper.RateOfFireSecond(weapon, count, 1, 1): shots per second over
  *  a whole magazine cycle (bursts, pauses and the reload), averaging the
  *  fastest pattern (min pauses, longest bursts) and the slowest one. */
-function rateOfFireSecond(w: WeaponRow, count = 1): number {
+export function rateOfFireSecond(w: WeaponRow, count = 1): number {
   const m = w.MagazineSize
   const cycle = (pause: number, shotsPerBurst: number, reload: number) =>
     (pause / count) * (m / shotsPerBurst - 1) +
@@ -224,32 +236,37 @@ function rateOfFireSecond(w: WeaponRow, count = 1): number {
 
 /** Ammunitions.IsTopArmorArmorAttack: flagged top attack, a steep loft, or a
  *  fly-over warhead. */
-function isTopArmorAttack(a: AmmunitionRow): boolean {
+export function isTopArmorAttack(a: AmmunitionRow): boolean {
   return a.TopArmorAttack || (a.LoftAngle ?? 0) >= TOP_ATTACK_LOFT_ANGLE || (a.OverflyHeight ?? 0) > 0
 }
 
 /** AircraftHelper.GetRotationRadius(turnRate°/s, speed m/s), as written in
  *  the game (it is not the textbook v/ω). */
-function planeTurnRadius(turnRate: number, speed: number): number {
+export function planeTurnRadius(turnRate: number, speed: number): number {
   const t = Math.tan((turnRate * Math.PI) / 180)
   return ((t + 1) * speed) / t
 }
 
 /** .NET Math.Round / MathF.Round default: halves go to the even neighbour. */
-function roundHalfEven(n: number): number {
+export function roundHalfEven(n: number): number {
   const r = Math.round(n)
   return Math.abs(n % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r
 }
 
 /** A plane's listed speed: its fly preset's MaxSpeed (m/s) in km/h, rounded,
  *  then rounded to a multiple of 5 (float32 maths like the game). */
-function planeSpeed(preset: PlaneFlyPresetRow | undefined): number {
+export function planeSpeed(preset: PlaneFlyPresetRow | undefined): number {
   if (!preset) return 0
-  const kmh = roundHalfEven(Math.fround(Math.fround(preset.MaxSpeed) * Math.fround(MS_TO_KMH)))
+  return speedKmh(preset.MaxSpeed)
+}
+/** a speed in m/s as the game shows it: km/h in steps of 5 (planes, and the
+ *  max speed of missiles in AmmoInfoExpansionPanel) */
+export function speedKmh(metersPerSecond: number): number {
+  const kmh = roundHalfEven(Math.fround(Math.fround(metersPerSecond) * Math.fround(MS_TO_KMH)))
   return roundHalfEven(kmh / PLANE_STAT_STEP) * PLANE_STAT_STEP
 }
 
-interface ResolvedLoadout {
+export interface ResolvedLoadout {
   unit: UnitRow
   cost: number
   name: string
@@ -265,6 +282,9 @@ interface ResolvedLoadout {
   /** TimeModifierResurrect seconds: the unit's offset plus every chosen
    *  option's own offset */
   returnDelay: number
+  /** TimeModifierRefund seconds, summed the same way (the delay after a unit
+   *  is sent back alive) */
+  refundDelay: number
 }
 
 function pickDefault<T extends { IsDefault: boolean }>(rows: T[]): T | null {
@@ -298,6 +318,7 @@ function resolveBase(db: GameDb, unit: UnitRow): ResolvedLoadout {
     stealth: unit.Stealth,
     portraitFile: unit.PortraitFileName,
     returnDelay: unit.TimeModifierResurrect ?? 0,
+    refundDelay: unit.TimeModifierRefund ?? 0,
   }
 }
 
@@ -354,6 +375,8 @@ function weaponsForTurretSlots(
   db: GameDb,
   unit: UnitRow,
   slotTurrets: Map<number, number>,
+  /** filled with the turret each weapon row first sits on */
+  turretOf?: Map<number, number>,
 ): WeaponRow[] {
   const weapons: WeaponRow[] = []
   const pushTurretWeapons = (turretId: number) => {
@@ -362,7 +385,10 @@ function weaponsForTurretSlots(
     )
     for (const tw of tws) {
       const w = db.weapons.get(tw.WeaponId)
-      if (w && !w.IsUnderbarrel) weapons.push(w)
+      if (w && !w.IsUnderbarrel) {
+        weapons.push(w)
+        if (turretOf && !turretOf.has(w.Id)) turretOf.set(w.Id, turretId)
+      }
     }
   }
   const unitTurrets = db.unitTurrets.get(unit.Id) ?? []
@@ -412,6 +438,7 @@ function applyOption(db: GameDb, loadout: ResolvedLoadout, opt: OptionRow): Reso
   // Like Cost, the option's resurrect offset is a delta on the unit's, and
   // options accumulate across the modification chain.
   if (opt.TimeModifierResurrect) out.returnDelay = loadout.returnDelay + opt.TimeModifierResurrect
+  if (opt.TimeModifierRefund) out.refundDelay = loadout.refundDelay + opt.TimeModifierRefund
 
   const sensorOverrides: SensorRow[] = []
   if (opt.MainSensorId) {
@@ -469,12 +496,39 @@ export function unitSearchNames(db: GameDb, unit: UnitRow): string[] {
   return [...names].filter(Boolean)
 }
 
+/** A unit + variant selection resolved to its rows: what the card is built
+ *  from, and what the unit details page lists. */
+export interface ResolvedUnit {
+  loadout: ResolvedLoadout
+  /** the option chosen in each modification, in modification order */
+  chosen: OptionRow[]
+  /** weapons merged as the card shows them, each with its ammunition */
+  weapons: ResolvedWeapon[]
+}
+
+export interface ResolvedWeapon extends MergedWeapon {
+  /** the turret the weapon is mounted on (none for infantry) */
+  turretId: number | null
+  ammo: { ammunitionId: number; order: number; quantity: number }[]
+}
+
 /** Resolve a unit + variant selection into the full card view model. */
 export function resolveCard(
   db: GameDb,
   unitId: number,
   selection: VariantSelection = {},
 ): CardModel {
+  return cardOf(db, resolveUnit(db, unitId, selection))
+}
+
+/** The card of an already resolved unit. */
+export function cardOf(db: GameDb, resolved: ResolvedUnit): CardModel {
+  return buildCardModel(db, resolved.loadout, resolved.weapons)
+}
+
+/** Resolve a unit + variant selection: the chosen options applied to the
+ *  unit's rows, and its weapons merged with their ammunition. */
+export function resolveUnit(db: GameDb, unitId: number, selection: VariantSelection = {}): ResolvedUnit {
   let unit = db.units.get(unitId)
   if (!unit) throw new Error(`Unknown unit ${unitId}`)
   const baseCost = unit.Cost
@@ -507,10 +561,84 @@ export function resolveCard(
   loadout.cost = baseCost
   for (const opt of chosen) loadout = applyOption(db, loadout, opt)
 
-  return buildCardModel(db, loadout, weaponsForTurretSlots(db, unit, loadout.slots))
+  const turretOf = new Map<number, number>()
+  const rows = weaponsForTurretSlots(db, unit, loadout.slots, turretOf)
+  const weapons = mergeWeapons(rows, unit.Type === UnitType.Infantry).map((mw) => ({
+    ...mw,
+    turretId: turretOf.get(mw.weapon.Id) ?? null,
+    ammo: weaponAmmoRows(db, unit, mw),
+  }))
+  return { loadout, chosen, weapons }
 }
 
-function buildCardModel(db: GameDb, lo: ResolvedLoadout, weaponRows: WeaponRow[]): CardModel {
+/** The ammunition of a merged weapon: rows of all its member weapons, each
+ *  quantity (per mount) scaled by that member's mounts, rows sharing an
+ *  ammunition combined (Su-24M2 14+12+12 OFAB-100 → one entry x38). */
+function weaponAmmoRows(db: GameDb, unit: UnitRow, mw: MergedWeapon): ResolvedWeapon['ammo'] {
+  const combined = new Map<number, { order: number; quantity: number }>()
+  for (const r of db.unitWeaponAmmo.get(unit.Id) ?? []) {
+    const mounts = mw.members.get(r.WeaponId)
+    if (!mounts) continue
+    const prev = combined.get(r.AmmunitionId)
+    if (prev) {
+      prev.quantity += r.Quantity * mounts
+      prev.order = Math.min(prev.order, r.Order)
+    } else {
+      combined.set(r.AmmunitionId, { order: r.Order, quantity: r.Quantity * mounts })
+    }
+  }
+  return [...combined.entries()]
+    .map(([ammunitionId, v]) => ({ ammunitionId, ...v }))
+    .sort((a, b) => a.order - b.order)
+}
+
+/** The three delays the card's clock+skull stat lists when hovered, in
+ *  seconds, as RefundSystem.GetPurchaseDelay computes them for the arsenal
+ *  (no unit on the field): sent back unscathed, sent back out of ammo, and
+ *  destroyed. Only turret weapons count towards the ammo terms (infantry
+ *  squads have none there, so their two first delays are equal).
+ *  - Aircraft: back = 60 + E + TimeModifierRefund, where E is 0 unscathed
+ *    and (Σ rounds × ResupplyTime⁵)^⅕ out of ammo; destroyed = 2.5 × (60 +
+ *    E_out-of-ammo + TimeModifierRefund) + TimeModifierResurrect.
+ *  - Everything else: back = 30 + 0.5 × (cost − points returned) +
+ *    TimeModifierRefund, the points being 90 % of the cost unscathed and
+ *    cost − 0.04 × the loadout's supply weight (0 to 90 % of the cost) out
+ *    of ammo; destroyed = 420 + 1.5 × cost + TimeModifierResurrect. */
+export function refundTimers(
+  lo: ResolvedLoadout,
+  weapons: { ammo: { ammunitionId: number; quantity: number }[] }[],
+  ammoRow: (id: number) => AmmunitionRow | undefined,
+): { unscathed: number; outOfAmmo: number; destroyed: number } {
+  let supply = 0
+  let planeTerm = 0
+  if (lo.unit.Type !== UnitType.Infantry)
+    for (const w of weapons)
+      for (const r of w.ammo) {
+        const a = ammoRow(r.ammunitionId)
+        if (!a) continue
+        supply += r.quantity * a.SupplyCost
+        planeTerm += r.quantity * Math.pow(a.ResupplyTime, PLANE_AMMO_POWER)
+      }
+  const clamp = (s: number) => Math.max(1, s)
+  if (lo.unit.CategoryType === CATEGORY_AIRCRAFTS) {
+    const ammoTime = Math.pow(planeTerm, 1 / PLANE_AMMO_POWER)
+    return {
+      unscathed: clamp(PLANE_REFUND_FLOOR + lo.refundDelay),
+      outOfAmmo: clamp(PLANE_REFUND_FLOOR + ammoTime + lo.refundDelay),
+      destroyed: clamp(PLANE_DEATH_MULTIPLIER * (PLANE_REFUND_FLOOR + ammoTime + lo.refundDelay) + lo.returnDelay),
+    }
+  }
+  const maxBack = lo.cost * MAX_REFUND_SHARE
+  const back = (points: number) => REPURCHASE_FLOOR + REPURCHASE_MULTIPLIER * (lo.cost - points) + lo.refundDelay
+  const outOfAmmoPoints = Math.min(maxBack, Math.max(0, lo.cost - SUPPLY_POINT_COST * supply))
+  return {
+    unscathed: clamp(back(maxBack)),
+    outOfAmmo: clamp(back(outOfAmmoPoints)),
+    destroyed: clamp(RTB_DELAY_FLOOR + RTB_COST_MULTIPLIER * lo.cost + lo.returnDelay),
+  }
+}
+
+function buildCardModel(db: GameDb, lo: ResolvedLoadout, resolved: ResolvedWeapon[]): CardModel {
   const { unit } = lo
   const country = db.countries.get(unit.CountryId)
   const armor = lo.armor
@@ -626,7 +754,7 @@ function buildCardModel(db: GameDb, lo: ResolvedLoadout, weaponRows: WeaponRow[]
   if (mob?.IsAirDroppable)
     tags.push({ icon: 'airdrop', name: L('ui_infocard_ability_airdropable', 'Airdroppable'), detail: '' })
 
-  const weapons = mergeWeapons(weaponRows, isInf).map((mw) => buildWeaponModel(db, unit, mw))
+  const weapons = resolved.map((rw) => buildWeaponModel(db, unit, rw))
 
   return {
     unitId: unit.Id,
@@ -655,7 +783,7 @@ function buildCardModel(db: GameDb, lo: ResolvedLoadout, weaponRows: WeaponRow[]
     tags,
     weapons,
     squadSize: squad.length > 0 ? String(squad.length) : '',
-    deathTimer: fmtDuration(RTB_DELAY_FLOOR + RTB_COST_MULTIPLIER * lo.cost + lo.returnDelay),
+    deathTimer: fmtDuration(refundTimers(lo, resolved, (id) => db.ammunitions.get(id)).destroyed),
     aircraft: isAir,
   }
 }
@@ -665,12 +793,12 @@ function buildCardModel(db: GameDb, lo: ResolvedLoadout, weaponRows: WeaponRow[]
  *  unit. (Truncation is the conventional TimeSpan/timer rendering; the game's
  *  own formatter isn't recoverable from the IL2CPP export, whose method bodies
  *  are stubs, and the reference card's 585 s is whole either way.) */
-function fmtDuration(totalSeconds: number): string {
+export function fmtDuration(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
-interface MergedWeapon {
+export interface MergedWeapon {
   weapon: WeaponRow
   /** total mounts across all slots */
   count: number
@@ -768,28 +896,10 @@ function abilityChips(
   return chips
 }
 
-function buildWeaponModel(db: GameDb, unit: UnitRow, mw: MergedWeapon): WeaponModel {
-  const { weapon: w, count, members } = mw
+function buildWeaponModel(db: GameDb, unit: UnitRow, rw: ResolvedWeapon): WeaponModel {
+  const { weapon: w, count } = rw
   const isAir = (unit.Type & UnitType.Aircraft) !== 0
-
-  // Collect ammo across all member weapon rows; quantities are per mount, so
-  // scale by mounts and combine rows sharing the same ammunition
-  // (Su-24M2 14+12+12 OFAB-100 → one entry x38).
-  const combined = new Map<number, { order: number; quantity: number }>()
-  for (const r of db.unitWeaponAmmo.get(unit.Id) ?? []) {
-    const mounts = members.get(r.WeaponId)
-    if (!mounts) continue
-    const prev = combined.get(r.AmmunitionId)
-    if (prev) {
-      prev.quantity += r.Quantity * mounts
-      prev.order = Math.min(prev.order, r.Order)
-    } else {
-      combined.set(r.AmmunitionId, { order: r.Order, quantity: r.Quantity * mounts })
-    }
-  }
-  const ammoRows = [...combined.entries()]
-    .map(([ammunitionId, v]) => ({ ammunitionId, ...v }))
-    .sort((a, b) => a.order - b.order)
+  const ammoRows = rw.ammo
 
   const traits: TraitChip[] = []
   // The hand icon marks weapons that CANNOT fire on the move (ui_infocard_weapon_static).

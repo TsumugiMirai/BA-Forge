@@ -27,7 +27,8 @@ interface ArmoryState {
   set(patch: Partial<Omit<ArmoryState, 'set'>>): void
 }
 
-const useArmory = create<ArmoryState>((set) => ({
+/** the arsenal's own state (the unit details page sets the options back) */
+export const useArmory = create<ArmoryState>((set) => ({
   unitId: null,
   selection: {},
   countryId: null,
@@ -264,6 +265,7 @@ function ArmoryCard({ unitId }: { unitId: number }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const openInMaker = useAppStore((s) => s.openInMaker)
+  const openDetails = useAppStore((s) => s.openDetails)
   const { selection, compact, set } = useArmory()
   const close = () => set({ unitId: null, selection: {} })
   const card = useMemo(() => resolveCard(db, unitId, selection), [db, unitId, selection])
@@ -281,6 +283,7 @@ function ArmoryCard({ unitId }: { unitId: number }) {
           </button>
         </div>
         <span className="armory-card-spacer" />
+        <button onClick={() => openDetails(unitId, selection)}>{t(lang, 'unitDetails')}</button>
         <button className="primary" onClick={() => openInMaker(unitId, selection)}>
           {t(lang, 'edit')}
         </button>

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { View } from './state/store'
-import { useAppStore, viewFromHash } from './state/store'
+import { detailsFromHash, detailsHash, useAppStore, viewFromHash } from './state/store'
 import { hasUnsavedWork, offerDrafts, startAutosave } from './state/autosave'
 import { AppHeader } from './ui/AppHeader'
 import { ArmoryPage } from './armory/ArmoryPage'
@@ -25,6 +25,7 @@ const LibraryPage = lazy(() => import('./library/LibraryPage').then((m) => ({ de
 const SpecsPage = lazy(() => import('./specs/SpecsPage').then((m) => ({ default: m.SpecsPage })))
 const DecksPage = lazy(() => import('./decks/DecksPage').then((m) => ({ default: m.DecksPage })))
 const AdminPage = lazy(() => import('./admin/AdminPage').then((m) => ({ default: m.AdminPage })))
+const UnitDetailsPage = lazy(() => import('./details/UnitDetailsPage').then((m) => ({ default: m.UnitDetailsPage })))
 
 /** the address of each page (the arsenal, the first page, has none) */
 const VIEW_HASH: Partial<Record<View, string>> = {
@@ -41,6 +42,7 @@ export default function App() {
   const loadError = useAppStore((s) => s.loadError)
   const lang = useAppStore((s) => s.lang)
   const view = useAppStore((s) => s.view)
+  const details = useAppStore((s) => s.details)
   const pendingAction = useAppStore((s) => s.pendingAction)
   const cloudNotice = useAppStore((s) => s.cloudNotice)
   const load = useAppStore((s) => s.load)
@@ -93,6 +95,8 @@ export default function App() {
     const fromAddress = () => {
       captureSharedDeck()
       const page = viewFromHash(location.hash)
+      const ref = detailsFromHash(location.hash)
+      if (ref) useAppStore.getState().setDetails(ref)
       if (page === 'card') setView(useAppStore.getState().workView)
       else if (page) setView(page)
     }
@@ -104,11 +108,14 @@ export default function App() {
     }
   }, [setView])
   useEffect(() => {
-    const want = VIEW_HASH[view] ?? ''
+    const want = view === 'unit' && details ? detailsHash(details) : (VIEW_HASH[view] ?? '')
     if (location.hash === want) return
-    if (want) location.hash = want
+    // another option on the details page replaces its address
+    if (view === 'unit' && detailsFromHash(location.hash))
+      history.replaceState(null, '', location.pathname + location.search + want)
+    else if (want) location.hash = want
     else history.pushState(null, '', location.pathname + location.search)
-  }, [view])
+  }, [view, details])
 
   if (loadError) return <div className="app-error">{t(lang, 'loadFailed')}: {loadError}</div>
   if (!db) return <div className="app-loading">{t(lang, 'loading')}</div>
@@ -136,6 +143,10 @@ export default function App() {
         ) : view === 'admin' ? (
           <main className="page page-full">
             <AdminPage />
+          </main>
+        ) : view === 'unit' ? (
+          <main className="page page-full">
+            <UnitDetailsPage />
           </main>
         ) : (
           <CardMaker />

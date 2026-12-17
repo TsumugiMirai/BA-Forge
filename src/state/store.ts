@@ -52,8 +52,27 @@ export interface CloudNotice {
 export type Lang = 'eng' | 'chi'
 /** which page is showing: the arsenal, the card maker (unit card, or its
  *  kill-log editor), the card library (#library), the custom
- *  specializations (#specs) or the account management page (#admin) */
-export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'decks' | 'admin'
+ *  specializations (#specs), the account management page (#admin) or a
+ *  game unit's details (#unit=…) */
+export type View = 'units' | 'card' | 'log' | 'library' | 'specs' | 'decks' | 'admin' | 'unit'
+
+/** the unit the details page shows: a game unit and the options chosen in
+ *  its modifications (an option names its modification) */
+export interface DetailsRef {
+  unitId: number
+  options: number[]
+}
+
+/** #unit=<unit id>[,<option id>…] */
+export function detailsFromHash(hash: string): DetailsRef | null {
+  const m = /^#unit=(\d+)((?:,\d+)*)$/.exec(hash)
+  if (!m) return null
+  return { unitId: Number(m[1]), options: m[2] ? m[2].slice(1).split(',').map(Number) : [] }
+}
+
+export function detailsHash(ref: DetailsRef): string {
+  return `#unit=${[ref.unitId, ...ref.options].join(',')}`
+}
 /** the card maker's two workspaces */
 export type WorkView = 'card' | 'log'
 
@@ -66,6 +85,7 @@ export function viewFromHash(hash: string): View | null {
   if (hash === '#library') return 'library'
   if (hash === '#maker') return 'card'
   if (hash === '#admin') return 'admin'
+  if (detailsFromHash(hash)) return 'unit'
   if (hash === '' || hash === '#' || hash === '#units') return 'units'
   return null
 }
@@ -165,6 +185,9 @@ interface AppState {
   /** the page the card maker's back button returns to (set when a card was
    *  opened there from another page) */
   returnView: View | null
+  /** what the unit details page shows, and the page its back button returns to */
+  details: DetailsRef | null
+  detailsReturn: View
   /** the specialization the specializations page shows */
   specSelected: number | null
 
@@ -181,6 +204,10 @@ interface AppState {
   openInMaker(unitId: number, selection: VariantSelection, returnTo?: View): void
   /** open an online card in the card maker, after the unsaved-edits check */
   openCloudInMaker(id: string, returnTo?: View): void
+  /** show a game unit's details page (with these modification choices) */
+  openDetails(unitId: number, selection: VariantSelection, returnTo?: View): void
+  /** change what the details page shows (another option, the address) */
+  setDetails(ref: DetailsRef): void
   /** start an empty custom card in the card maker */
   newBlankCard(): void
   /** open a card from an exported .json file in the card maker (not linked
@@ -422,6 +449,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   specDrafts: {},
   specSelected: null,
   returnView: null,
+  details: (typeof location !== 'undefined' && detailsFromHash(location.hash)) || null,
+  detailsReturn: 'units',
 
   async load() {
     try {
@@ -538,6 +567,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       get().setView('card')
       set({ returnView: returnTo })
     })
+  },
+
+  openDetails(unitId, selection, returnTo = 'units') {
+    set({ details: { unitId, options: Object.values(selection) }, detailsReturn: returnTo })
+    get().setView('unit')
+  },
+
+  setDetails(ref) {
+    set({ details: ref })
   },
 
   openCloudInMaker(id, returnTo) {

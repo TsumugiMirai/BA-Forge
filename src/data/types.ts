@@ -116,6 +116,32 @@ export interface AbilityRow {
   APSQuantity: number
   IsDecoy: boolean
   DecoyQuantity: number
+  /** seconds between switching the radar on and off */
+  RadarSwitchCooldown: number
+  LaserUsableInMove: boolean
+  SprintDuration: number
+  SprintCooldown: number
+  /** the smoke shell the smoke ability fires (its SmokeRadius/SmokeDuration) */
+  SmokeAmmunitionId: number
+  SmokeCooldown: number
+  APSCooldown: number
+  /** incoming missile accuracy × this per decoy in the air */
+  DecoyAccuracyMultiplier: number
+  DecoyDuration: number
+  DecoyCooldown: number
+  IsResupplyAbility: boolean
+  ResupplyRadius: number
+  ResupplyPoints: number
+  CanHeal: boolean
+  CanRepair: boolean
+  CanResupply: boolean
+  CanWorkOnMove: boolean
+  /** the unit types it supplies (TargetType bits; 2 = infantry) */
+  SupplyTargetsMask: number
+  IsSneakAbility: boolean
+  SneakCoverBonus: number
+  SneakVehicleSpeedMultiplier: number
+  IsArtilleryAutoFire: boolean
 }
 
 export interface TurretRow {
@@ -156,7 +182,20 @@ export interface WeaponRow {
   TimeBetweenShotsInBurst: number
   LowerVerticalAngle: number
   UpperVerticalAngles: number
+  /** degrees per second */
+  VerticalRotationSpeed: number
   IsUnderbarrel: boolean
+  /** cannot fire while the unit's radar is off (no weapon has it in 1.5.0) */
+  IsRadarDependent: boolean
+  IsVerticalLauncher: boolean
+  /** targets engaged at once (the card's Multi-targets) */
+  MultiTargetTracking: number
+  /** missiles guided onto one target at once (Missiles per target) */
+  SimultaneousTracking: number
+  /** artillery salvo sizes the fire orders use (Salvo length) */
+  ShortGroundAttackBurst: number
+  NormalGroundAttackBurst: number
+  LongGroundAttackBurst: number
 }
 
 export interface AmmunitionRow {
@@ -192,7 +231,27 @@ export interface AmmunitionRow {
   /** guidance-type code: 0 none, 10 IR/FF, 50 active-radar/FF, 100 semi-active, 200 anti-radar */
   Seeker: number
   LaserGuided: boolean
+  /** an active protection system can destroy it ("Destroyed by APS") */
   CanBeIntercepted: boolean
+  /** air defence can shoot it down ("Interceptable") */
+  CanBeTargeted: boolean
+  /** share of cover protection ignored, 0–1 */
+  IgnoreCover: number
+  /** proximity fuse distance (raw, shown ×2 like every distance) */
+  RadioFuseDistance: number
+  Airburst: boolean
+  SmokeRadius: number
+  SmokeDuration: number
+  /** seeker field of view in degrees, the whole cone (±half off the axis) */
+  SeekerAngle: number
+  MaxSeekerDistance: number
+  CanReaquire: boolean
+  /** degrees per second */
+  RotationSpeed: number
+  /** rocket motor burn time in seconds */
+  BurnTime: number
+  AimTimeMinOverride: number
+  AimTimeMaxOverride: number
   TrajectoryType: number
   /** with OverflyHeight, part of the game's IsTopArmorArmorAttack getter */
   LoftAngle: number
@@ -337,7 +396,9 @@ export interface TransportAvailabilityRow {
 export interface PlaneFlyPresetRow {
   Id: number
   Name: string | null
+  MinSpeed: number
   MaxSpeed: number
+  AfterburnSpeed: number
   MaxSpeedYaw: number
 }
 
