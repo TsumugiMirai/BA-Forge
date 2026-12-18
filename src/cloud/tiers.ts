@@ -1,7 +1,7 @@
 // Client for the tier lists (夯拉榜): the `tier_boards` table on the same
-// server, which only the super administrator may read or change (row-level
-// security, server/schema.sql). Each row is one board: its category, name,
-// place and the units in each of its five tiers.
+// server, which only administrators may read or change (row-level security,
+// server/schema.sql). Each row is one board: its category, name, place, the
+// units in each of its five tiers and those set aside (待选区).
 
 import type { VariantSelection } from '../data/resolve'
 import { CloudConflictError, CloudHttpError, endpoint, headers, request, rpc } from './rest'
@@ -26,13 +26,15 @@ export interface TierBoardRow {
   sort: number
   /** one list per tier, top (夯) first */
   tiers: TierEntry[][]
+  /** set aside, not ranked yet (待选区); missing on rows of an older server */
+  pending?: TierEntry[]
   /** bumped by a trigger on every save; saves name the one they started from */
   version: number
   updated_at: string
   updated_by: string | null
 }
 
-export type TierBoardInput = Pick<TierBoardRow, 'category' | 'name' | 'sort' | 'tiers'>
+export type TierBoardInput = Pick<TierBoardRow, 'category' | 'name' | 'sort' | 'tiers'> & { pending: TierEntry[] }
 
 const TABLE = 'tier_boards'
 

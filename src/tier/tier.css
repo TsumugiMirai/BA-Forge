@@ -1,4 +1,5 @@
-/* The tier lists (夯拉榜, #tier): one category's boards | the unit library */
+/* The tier lists (夯拉榜, #tier): a category's board, picked in the bar, and
+   its shortlist | the unit library */
 
 .tier-page {
   display: grid;
@@ -30,11 +31,14 @@
 .tier-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tier-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 18px;
   border-bottom: 1px solid #222a33;
 }
+.tier-bar-sep { flex: none; width: 1px; height: 20px; background: #2a323c; margin: 0 2px; }
+.tier-board-tools { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tier-cats { display: flex; flex-wrap: wrap; gap: 4px; }
 .tier-cats button {
   background: rgba(255, 255, 255, 0.04);
@@ -51,7 +55,28 @@
 }
 .tier-cats button:hover { border-color: #56637a; color: #fff; }
 .tier-cats button.active { border-color: #e8b23a; color: #e8b23a; background: rgba(232, 178, 58, 0.1); }
-.tier-cats .tier-cat-add { padding: 0 11px; color: #8b98a5; font-size: 15px; }
+/* the board shown: its name and size; a click lists the category's boards */
+.tier-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  height: 30px;
+  padding: 0 10px 0 12px;
+  background: #10151a;
+  border: 1px solid #2a323c;
+  border-radius: 3px;
+  color: #e7f8e5;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tier-picker:hover, .tier-picker[aria-expanded='true'] { border-color: #56637a; }
+.tier-picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tier-picker-count { color: #8b98a5; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tier-picker-caret { color: #8b98a5; font-size: 10px; }
 .tier-save { font-size: 11px; color: #56637a; white-space: nowrap; }
 .tier-save.error { color: #ff7b6b; }
 .tier-icon-button {
@@ -92,44 +117,13 @@
   gap: 16px;
 }
 .tier-empty { color: #56637a; padding: 12px 2px; }
-.tier-new-board {
-  align-self: flex-start;
-  background: none;
-  border: 1px dashed #2a323c;
-  color: #8b98a5;
-  font-family: inherit;
-  font-size: 13px;
-  padding: 8px 16px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.tier-new-board:hover { border-color: #e8b23a; color: #e8b23a; }
 
-/* a board: its name, then the five tiers */
+/* the board: its five tiers; below it the shortlist */
 .tier-board { border: 1px solid #222a33; border-radius: 4px; background: #12171c; }
-.tier-board-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px 7px 12px;
-  border-bottom: 1px solid #222a33;
-}
-.tier-board-name { font-size: 14px; font-weight: 700; color: #e7f8e5; }
-.tier-board-count { font-size: 11px; color: #56637a; font-variant-numeric: tabular-nums; }
+.tier-pending { border-style: dashed; background: none; }
 
 .tier-menu { position: relative; }
-.tier-menu-button {
-  background: none;
-  border: 1px solid transparent;
-  color: #8b98a5;
-  width: 30px;
-  height: 26px;
-  border-radius: 3px;
-  font-size: 16px;
-  line-height: 1;
-  cursor: pointer;
-}
-.tier-menu-button:hover, .tier-menu-button[aria-expanded='true'] { border-color: #2a323c; color: #fff; }
+
 .tier-menu-list {
   position: absolute;
   top: calc(100% + 4px);
@@ -145,6 +139,9 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
 }
 .tier-menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
   background: none;
   border: none;
   color: #d7dee6;
@@ -159,9 +156,13 @@
 .tier-menu-list button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
 .tier-menu-list button:disabled { color: #3a4450; cursor: default; }
 .tier-menu-list button.danger { color: #ff9b8b; }
+.tier-menu-list button.active { color: #e8b23a; }
+.tier-menu-list hr { border: none; border-top: 1px solid #2a323c; margin: 4px 2px; }
+.tier-menu-count { margin-left: auto; color: #56637a; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tier-picker-list { left: 0; right: auto; min-width: 100%; max-height: 60vh; overflow-y: auto; }
 
-.tier-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); border-top: 1px solid #1c232b; }
-.tier-board-head + .tier-row { border-top: none; }
+.tier-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+.tier-row + .tier-row { border-top: 1px solid #1c232b; }
 .tier-label {
   display: flex;
   align-items: center;
@@ -182,6 +183,17 @@
   padding: 6px;
 }
 .tier-row.over .tier-cells { background: rgba(232, 178, 58, 0.05); }
+.tier-pending .tier-label { flex-direction: column; gap: 2px; font-size: 15px; }
+.tier-label-count { font-size: 11px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.tier-cells-hint {
+  align-self: center;
+  padding: 0 10px;
+  color: #56637a;
+  font-size: 12px;
+  pointer-events: none;
+}
+.tier-pending .tier-cells { align-content: center; }
+.tier-pending .tier-cells:has(.tier-tile) { align-content: flex-start; }
 
 /* a unit, as on the 原版单位 page (the game's arsenal tile): cost at the
    top right, silhouette, name */
@@ -363,6 +375,8 @@
   flex: none;
   width: 408px;
 }
+.tier-dialog-card-frame.scaled-card { overflow: visible; scrollbar-gutter: auto; }
+.tier-dialog-card-frame .scaled-card-sizer { margin: 0; }
 .tier-dialog-panel {
   flex: 1;
   min-width: 0;
@@ -410,11 +424,15 @@
 @media (max-width: 900px) {
   .tier-dialog { width: 95vw; padding: 14px; }
   .tier-dialog-layout { flex-direction: column; align-items: center; }
-  .tier-dialog-card-col, .tier-dialog-card-frame { max-width: 100%; overflow-x: auto; }
+  .tier-dialog-card-col { width: 100%; max-width: 408px; }
+  .tier-dialog-card-frame { width: 100%; }
   .tier-dialog-panel { width: 100%; }
   .tier-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 42vh; }
   .tier-library { border-left: none; border-top: 1px solid #2a323c; }
-  .tier-bar { padding: 8px 10px; flex-wrap: wrap; }
+  .tier-bar { padding: 8px 10px; }
+  .tier-bar-sep { display: none; }
+  .tier-cats button { padding: 0 10px; }
+  .tier-picker { max-width: 200px; }
   .tier-boards { padding: 10px 10px 32px; }
   .tier-row { grid-template-columns: 52px minmax(0, 1fr); }
   .tier-label { font-size: 13px; }
@@ -422,4 +440,8 @@
   .tier-tile-img { width: 92px; height: 48px; }
   .tier-tile-name { font-size: 11px; }
   .tier-tile-cost { font-size: 13px; right: 5px; }
+}
+/* a phone: the categories, then the board and undo/redo (no files to import) */
+@media (max-width: 600px) {
+  .tier-bar-button { display: none; }
 }

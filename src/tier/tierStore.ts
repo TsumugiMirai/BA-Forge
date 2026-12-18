@@ -1,8 +1,8 @@
 // The tier lists (夯拉榜, #tier) as edited on the page: the boards loaded
-// from the server, the version each was saved at, undo/redo, and saving.
-// Every change is saved half a second later; the boards it touched go in
-// one request, so an entry dragged from one board to another is saved on
-// both or on neither.
+// from the server, the version each was saved at, undo/redo, saving, and
+// which board each category shows. Every change is saved half a second
+// later; the boards it touched go in one request, so an entry moved from one
+// board to another is saved on both or on neither.
 
 import { create } from 'zustand'
 import type { VariantSelection } from '../data/resolve'
@@ -25,17 +25,39 @@ export type { TierEntry }
 /** the tiers, top first */
 export const TIER_NAMES = ['夯', '顶级', '人上人', 'NPC', '拉'] as const
 export const TIER_COLORS = ['#ff5c57', '#ff9a3c', '#f2cf3a', '#93a4b5', '#5f86d6'] as const
+/** the list after the tiers: units set aside for the board (待选区) */
+export const PENDING = TIER_NAMES.length
+
+/** the categories, as the arsenal's (原版单位) and in its order: a board's
+ *  category is one of these names, `type` is the arsenal category whose
+ *  units the library starts with */
+export const TIER_CATEGORIES = [
+  { key: '侦察', type: 0 },
+  { key: '步兵', type: 1 },
+  { key: '载具', type: 2 },
+  { key: '支援', type: 3 },
+  { key: '直升机', type: 5 },
+  { key: '飞机', type: 6 },
+] as const
+
+/** names the categories had before (the first draft's 战车) */
+const CATEGORY_ALIASES: Record<string, string> = { 战车: '载具', 战机: '飞机' }
+
+export function canonicalCategory(category: string): string {
+  const c = category.trim()
+  return CATEGORY_ALIASES[c] ?? c
+}
 
 export interface TierBoard {
   id: number
   category: string
   name: string
   sort: number
-  /** TIER_NAMES.length lists */
+  /** the TIER_NAMES.length tiers, then the units set aside (index PENDING) */
   tiers: TierEntry[][]
 }
 
-/** a place in a tier: before the entry now at `index` */
+/** a place in a tier (or PENDING): before the entry now at `index` */
 export interface Spot {
   boardId: number
   tier: number
@@ -60,27 +82,45 @@ interface TierState {
   past: TierBoard[][]
   future: TierBoard[][]
   /** the category shown */
-  category: string | null
-  /** the board last worked on (where the library adds by default) */
-  lastBoard: number | null
+  category: string
+  /** the board each category shows (category → board id) */
+  picked: Record<string, number>
 }
 
-const initial: TierState = {
-  owner: null,
-  status: 'idle',
-  error: null,
-  boards: [],
-  versions: {},
-  dirty: [],
-  saving: false,
-  saveError: null,
-  past: [],
-  future: [],
-  category: null,
-  lastBoard: null,
+// the category and boards shown are remembered in this browser
+const VIEW_KEY = 'ba-forge.tier'
+
+function readView(): Pick<TierState, 'category' | 'picked'> {
+  const fallback = { category: TIER_CATEGORIES[0].key as string, picked: {} }
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as Partial<TierState> | null
+    if (!v || typeof v !== 'object') return fallback
+    const picked: Record<string, number> = {}
+    if (v.picked && typeof v.picked === 'object')
+      for (const [c, id] of Object.entries(v.picked)) if (Number.isInteger(id)) picked[c] = id
+    return { category: typeof v.category === 'string' && v.category ? v.category : fallback.category, picked }
+  } catch {
+    return fallback
+  }
 }
 
-export const useTiers = create<TierState>(() => initial)
+function initialState(): TierState {
+  return {
+    owner: null,
+    status: 'idle',
+    error: null,
+    boards: [],
+    versions: {},
+    dirty: [],
+    saving: false,
+    saveError: null,
+    past: [],
+    future: [],
+    ...readView(),
+  }
+}
+
+export const useTiers = create<TierState>(() => initialState())
 const get = useTiers.getState
 const set = useTiers.setState
 
@@ -107,37 +147,66 @@ function cleanEntry(raw: unknown): TierEntry | null {
   return entry
 }
 
-function fromRow(r: TierBoardRow): TierBoard {
-  const raw = Array.isArray(r.tiers) ? r.tiers : []
-  const tiers: TierEntry[][] = TIER_NAMES.map(() => [])
-  raw.forEach((list, i) => {
+/** the tiers and the units set aside, as kept here (see TierBoard) */
+function readLists(tiersRaw: unknown, pendingRaw: unknown): { lists: TierEntry[][]; count: number } {
+  const lists: TierEntry[][] = [...TIER_NAMES.map(() => []), []]
+  let count = 0
+  const put = (into: TierEntry[], list: unknown) => {
     if (!Array.isArray(list)) return
-    // rows past the last tier (none are made here) go into the last
-    const into = tiers[Math.min(i, tiers.length - 1)]!
     for (const e of list) {
       const entry = cleanEntry(e)
-      if (entry) into.push(entry)
+      if (entry) {
+        into.push(entry)
+        count += 1
+      }
     }
-  })
-  return { id: r.id, category: r.category ?? '', name: r.name ?? '', sort: r.sort ?? 0, tiers }
+  }
+  // rows past the last tier (none are made here) go into the last
+  if (Array.isArray(tiersRaw)) tiersRaw.forEach((list, i) => put(lists[Math.min(i, PENDING - 1)]!, list))
+  put(lists[PENDING]!, pendingRaw)
+  return { lists, count }
 }
 
-/** boards in the order shown: categories by their first board, then each
- *  category's boards by place */
+function fromRow(r: TierBoardRow): TierBoard {
+  const { lists } = readLists(r.tiers, r.pending)
+  return { id: r.id, category: canonicalCategory(r.category ?? ''), name: r.name ?? '', sort: r.sort ?? 0, tiers: lists }
+}
+
+/** a board as the server keeps it */
+function toInput(b: TierBoard, sort = b.sort): TierBoardInput {
+  return { category: b.category, name: b.name, sort, tiers: b.tiers.slice(0, PENDING), pending: b.tiers[PENDING] ?? [] }
+}
+
+/** place of a category: the arsenal's order, others after */
+function categoryRank(category: string): number {
+  const i = TIER_CATEGORIES.findIndex((c) => c.key === category)
+  return i >= 0 ? i : TIER_CATEGORIES.length
+}
+
+/** boards in the order shown: by category, then by place */
 export function orderBoards(boards: TierBoard[]): TierBoard[] {
-  const first = new Map<string, number>()
-  for (const b of boards) first.set(b.category, Math.min(first.get(b.category) ?? Infinity, b.sort))
   return [...boards].sort(
     (a, b) =>
-      first.get(a.category)! - first.get(b.category)! ||
+      categoryRank(a.category) - categoryRank(b.category) ||
       a.category.localeCompare(b.category) ||
       a.sort - b.sort ||
       a.id - b.id,
   )
 }
 
+/** the arsenal's categories, then any other a board has (from an import) */
 export function categoriesOf(boards: TierBoard[]): string[] {
-  return [...new Set(orderBoards(boards).map((b) => b.category))]
+  const fixed: string[] = TIER_CATEGORIES.map((c) => c.key)
+  const other = orderBoards(boards)
+    .map((b) => b.category)
+    .filter((c) => !fixed.includes(c))
+  return [...new Set([...fixed, ...other])]
+}
+
+/** the board a category shows: the one picked there, else its first */
+export function shownBoard(boards: TierBoard[], category: string, picked: Record<string, number>): TierBoard | null {
+  const mine = orderBoards(boards).filter((b) => b.category === category)
+  return mine.find((b) => b.id === picked[category]) ?? mine[0] ?? null
 }
 
 /** the boards numbered 1… in this order (only the renumbered ones change) */
@@ -154,8 +223,9 @@ export function findEntry(boards: TierBoard[], entryId: string): { board: TierBo
   return null
 }
 
+/** the units ranked on a board (not those set aside) */
 export function boardSize(board: TierBoard): number {
-  return board.tiers.reduce((n, list) => n + list.length, 0)
+  return board.tiers.slice(0, PENDING).reduce((n, list) => n + list.length, 0)
 }
 
 // ── Loading ──────────────────────────────────────────────────────────────
@@ -166,7 +236,6 @@ export async function loadTiers(owner: string): Promise<void> {
     const rows = await listTierBoards()
     if (get().owner !== owner) return
     const boards = rows.map(fromRow)
-    const cats = categoriesOf(boards)
     const keep = get().category
     set({
       status: 'ready',
@@ -176,7 +245,7 @@ export async function loadTiers(owner: string): Promise<void> {
       saveError: null,
       past: [],
       future: [],
-      category: keep != null && cats.includes(keep) ? keep : (cats[0] ?? null),
+      category: categoriesOf(boards).includes(keep) ? keep : TIER_CATEGORIES[0].key,
     })
   } catch (e) {
     if (get().owner === owner) set({ status: 'error', error: message(e) })
@@ -187,11 +256,29 @@ export async function loadTiers(owner: string): Promise<void> {
 export function resetTiers(): void {
   if (timer) clearTimeout(timer)
   timer = null
-  set(initial)
+  set(initialState())
+}
+
+function saveView(): void {
+  const { category, picked } = get()
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify({ category, picked }))
+  } catch {
+    // private mode: not remembered
+  }
 }
 
 export function setCategory(category: string): void {
   set({ category })
+  saveView()
+}
+
+/** show a board (and its category) */
+export function pickBoard(id: number): void {
+  const board = get().boards.find((b) => b.id === id)
+  if (!board) return
+  set((s) => ({ category: board.category, picked: { ...s.picked, [board.category]: id } }))
+  saveView()
 }
 
 // ── Changes (undoable) ───────────────────────────────────────────────────
@@ -242,7 +329,7 @@ export function moveEntry(entryId: string, to: Spot): void {
     if (b.id === to.boardId) tiers = withTier(tiers, to.tier, (list) => [...list.slice(0, index), entry, ...list.slice(index)])
     return tiers === b.tiers ? b : { ...b, tiers }
   })
-  commit(next, { lastBoard: to.boardId })
+  commit(next)
 }
 
 /** put a unit on a board (default options unless chosen) */
@@ -254,7 +341,6 @@ export function addEntry(to: Spot, unitId: number, selection: VariantSelection =
         ? { ...b, tiers: withTier(b.tiers, to.tier, (list) => [...list.slice(0, to.index), entry, ...list.slice(to.index)]) }
         : b,
     ),
-    { lastBoard: to.boardId },
   )
   return entry
 }
@@ -296,11 +382,19 @@ export function updateEntry(entryId: string, patch: Partial<Pick<TierEntry, 'sel
   )
 }
 
-/** move an entry to the end of another tier of its board */
+/** move an entry to the end of another tier (or PENDING) of its board */
 export function setEntryTier(entryId: string, tier: number): void {
   const from = findEntry(get().boards, entryId)
   if (!from || from.tier === tier) return
   moveEntry(entryId, { boardId: from.board.id, tier, index: from.board.tiers[tier]!.length })
+}
+
+/** move an entry to the end of the same tier of another board */
+export function setEntryBoard(entryId: string, boardId: number): void {
+  const from = findEntry(get().boards, entryId)
+  const to = get().boards.find((b) => b.id === boardId)
+  if (!from || !to || from.board.id === boardId) return
+  moveEntry(entryId, { boardId, tier: from.tier, index: to.tiers[from.tier]!.length })
 }
 
 export function renameBoard(id: number, name: string): void {
@@ -317,20 +411,15 @@ export function shiftBoard(id: number, delta: -1 | 1): void {
   commit(renumber(ordered))
 }
 
-/** move a board to the end of another (or a new) category */
+/** move a board to the end of another category (and go along) */
 export function setBoardCategory(id: number, category: string): void {
   const board = get().boards.find((b) => b.id === id)
   if (!board || board.category === category) return
   const ordered = orderBoards(get().boards).filter((b) => b.id !== id)
   const last = ordered.map((b) => b.category).lastIndexOf(category)
   ordered.splice(last >= 0 ? last + 1 : ordered.length, 0, { ...board, category })
-  commit(renumber(ordered), { category })
-}
-
-export function renameCategory(from: string, to: string): void {
-  if (!to || from === to) return
-  const renamed = get().boards.map((b) => (b.category === from ? { ...b, category: to } : b))
-  commit(renumber(orderBoards(renamed)), { category: to })
+  commit(renumber(ordered), { category, picked: { ...get().picked, [category]: id } })
+  saveView()
 }
 
 /** a board's contents as in `snap`; boards made since then stay as they are,
@@ -365,9 +454,15 @@ export async function addBoard(category: string, name: string): Promise<TierBoar
   const ordered = orderBoards(get().boards)
   const last = ordered.map((b) => b.category).lastIndexOf(category)
   const at = last >= 0 ? last + 1 : ordered.length
-  const row = await createTierBoard({ category, name, sort: at + 1, tiers: TIER_NAMES.map(() => []) })
+  const row = await createTierBoard({ category, name, sort: at + 1, tiers: TIER_NAMES.map(() => []), pending: [] })
   const board = fromRow(row)
-  set((s) => ({ boards: [...s.boards, board], versions: { ...s.versions, [row.id]: row.version }, category, lastBoard: board.id }))
+  set((s) => ({
+    boards: [...s.boards, board],
+    versions: { ...s.versions, [row.id]: row.version },
+    category,
+    picked: { ...s.picked, [category]: board.id },
+  }))
+  saveView()
   // after its category's last board; the boards after it move down a place
   const now = orderBoards(get().boards).filter((b) => b.id !== board.id)
   const end = now.map((b) => b.category).lastIndexOf(category)
@@ -390,7 +485,6 @@ export async function removeBoard(id: number): Promise<void> {
       // older states may have its entries in other boards' places
       past: [],
       future: [],
-      lastBoard: s.lastBoard === id ? null : s.lastBoard,
     }
   })
 }
@@ -417,23 +511,11 @@ export function parseTierImport(raw: unknown): ParsedTierImport {
     const b = item as Partial<TierBoardInput>
     const name = typeof b.name === 'string' ? b.name.trim() : ''
     if (!name) return
-    const category = typeof b.category === 'string' ? b.category.trim() : ''
+    const category = canonicalCategory(typeof b.category === 'string' ? b.category : '')
     const sort = typeof b.sort === 'number' && Number.isFinite(b.sort) ? Math.round(b.sort) : idx + 1
-    const tiers: TierEntry[][] = TIER_NAMES.map(() => [])
-    if (Array.isArray(b.tiers)) {
-      b.tiers.forEach((tierList, ti) => {
-        if (!Array.isArray(tierList)) return
-        const into = tiers[Math.min(ti, tiers.length - 1)]!
-        for (const e of tierList) {
-          const entry = cleanEntry(e)
-          if (entry) {
-            into.push(entry)
-            entries += 1
-          }
-        }
-      })
-    }
-    boards.push({ category, name, sort, tiers })
+    const { lists, count } = readLists(b.tiers, b.pending)
+    entries += count
+    boards.push({ category, name, sort, tiers: lists.slice(0, PENDING), pending: lists[PENDING]! })
   })
   if (boards.length === 0) throw new Error('No valid boards found')
   return { boards, entries }
@@ -441,12 +523,7 @@ export function parseTierImport(raw: unknown): ParsedTierImport {
 
 /** Serialize current boards in display order as TierBoardInput[] JSON. */
 export function exportTierBoardsJson(): string {
-  const payload: TierBoardInput[] = orderBoards(get().boards).map((b, i) => ({
-    category: b.category,
-    name: b.name,
-    sort: i + 1,
-    tiers: b.tiers,
-  }))
+  const payload: TierBoardInput[] = orderBoards(get().boards).map((b, i) => toInput(b, i + 1))
   return JSON.stringify(payload, null, 2)
 }
 
@@ -466,7 +543,6 @@ export async function importTierBoards(
     const createdRows = await createTierBoards(inputs)
     if (oldIds.length > 0) await deleteTierBoards(oldIds)
     const boards = createdRows.map(fromRow)
-    const cats = categoriesOf(boards)
     set({
       boards,
       versions: Object.fromEntries(createdRows.map((r) => [r.id, r.version])),
@@ -474,9 +550,10 @@ export async function importTierBoards(
       saveError: null,
       past: [],
       future: [],
-      category: cats[0] ?? null,
-      lastBoard: boards[0]?.id ?? null,
+      category: orderBoards(boards)[0]?.category ?? TIER_CATEGORIES[0].key,
+      picked: {},
     })
+    saveView()
     return { created: createdRows.length, updated: 0, deleted: oldIds.length }
   }
 
@@ -519,8 +596,8 @@ export async function importTierBoards(
   const nextVersions: Record<number, number> = { ...state.versions }
   for (const r of updatedRows) nextVersions[r.id] = r.version
   for (const r of createdRows) nextVersions[r.id] = r.version
-  const firstCat = inputs[0]?.category
-  const cats = categoriesOf(nextBoards)
+  // show the first board imported
+  const first = inputs[0] && nextBoards.find((b) => b.category === inputs[0]!.category && b.name === inputs[0]!.name)
   set({
     boards: nextBoards,
     versions: nextVersions,
@@ -528,9 +605,9 @@ export async function importTierBoards(
     saveError: null,
     past: [],
     future: [],
-    category: firstCat != null && cats.includes(firstCat) ? firstCat : (cats[0] ?? null),
-    lastBoard: createdRows[0]?.id ?? updatedRows[0]?.id ?? state.lastBoard,
+    ...(first ? { category: first.category, picked: { ...state.picked, [first.category]: first.id } } : {}),
   })
+  saveView()
   return { created: createdRows.length, updated: updatedRows.length, deleted: 0 }
 }
 
@@ -553,7 +630,7 @@ export async function flushTiers(): Promise<void> {
   const ids = s.dirty
   const payload = ids.flatMap((id) => {
     const b = s.boards.find((x) => x.id === id)
-    return b ? [{ id, version: s.versions[id] ?? 1, category: b.category, name: b.name, sort: b.sort, tiers: b.tiers }] : []
+    return b ? [{ id, version: s.versions[id] ?? 1, ...toInput(b) }] : []
   })
   set({ saving: true, dirty: [], saveError: null })
   try {

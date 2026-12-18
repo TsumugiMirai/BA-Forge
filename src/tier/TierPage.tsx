@@ -1,4 +1,4 @@
-import type { CSSProperties, DragEvent, KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { CSSProperties, DragEvent, KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { create } from 'zustand'
 import { useAppStore } from '../state/store'
@@ -11,11 +11,12 @@ import { unitVariant } from '../decks/deckModel'
 import { UnitCard } from '../card/UnitCard'
 import { CardView } from '../card/cardContext'
 import { flagUrl, thumbnailUrl } from '../assets'
-import { isSuper } from '../auth/auth'
+import { isAdmin } from '../auth/auth'
 import { AuthGate } from '../auth/AuthForm'
 import { CATEGORIES, categoryName } from '../armory/ArmoryPage'
 import { filterBySearch } from '../armory/search'
 import { ModificationsPanel } from '../ui/ModificationsPanel'
+import { ScaledCard } from '../ui/ScaledCard'
 import { confirmDialog, openDialog, promptDialog } from '../ui/dialogs'
 import { showToast } from '../ui/ToastHost'
 import type { UiStringKey } from '../ui/i18n'
@@ -34,16 +35,20 @@ import {
   moveEntry,
   orderBoards,
   parseTierImport,
+  PENDING,
+  pickBoard,
   redo,
   removeBoard,
   removeEntry,
   renameBoard,
-  renameCategory,
   resetTiers,
   setBoardCategory,
   setCategory,
+  setEntryBoard,
   setEntryTier,
   shiftBoard,
+  shownBoard,
+  TIER_CATEGORIES,
   TIER_COLORS,
   TIER_NAMES,
   undo,
@@ -57,6 +62,37 @@ const say = (key: UiStringKey) => t(lang(), key)
 
 function failed(e: unknown) {
   showToast(`${say('actionFailed')}: ${e instanceof Error ? e.message : String(e)}`, 'error')
+}
+
+/** a category's name in the language shown (the arsenal's names) */
+function categoryLabel(db: GameDb, category: string): string {
+  const c = TIER_CATEGORIES.find((c) => c.key === category)
+  return c ? categoryName(db, c.type) : category || '—'
+}
+
+/** the shortlist's colour (the tiers have TIER_COLORS) */
+const PENDING_COLOR = '#8b98a5'
+
+/** a menu's open state; it closes on a click outside it or on Escape */
+function useMenu(): [boolean, (open: boolean) => void, RefObject<HTMLDivElement | null>] {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+  return [open, setOpen, ref]
 }
 
 // ── What a tile shows ────────────────────────────────────────────────────
@@ -169,11 +205,13 @@ function dropIndex(cells: HTMLElement, x: number, y: number): number {
 // ── Page ─────────────────────────────────────────────────────────────────
 
 /**
- * The tier lists (夯拉榜, #tier): boards of units in five tiers, by
- * category. Only the super administrator may open them (the server lets no
- * one else read them either). Units are dragged in from the library on the
- * right, between tiers and boards, and back to the library to remove them;
- * a click opens a unit's configuration and note. Every change is saved.
+ * The tier lists (夯拉榜, #tier): boards of units in five tiers, in the
+ * arsenal's six categories. One board is shown at a time (picked next to the
+ * categories), with the units set aside for it (待选区) below. Only
+ * administrators may open them (the server lets no one else read them
+ * either). Units are dragged in from the library on the right, between the
+ * tiers and the shortlist, and back to the library to remove them; a click
+ * opens a unit's card, configuration and note. Every change is saved.
  */
 export function TierPage() {
   const lang = useAppStore((s) => s.lang)
@@ -181,19 +219,21 @@ export function TierPage() {
   const account = useAppStore((s) => s.account)
   if (!authed) return <AuthGate reason="authGateTier" />
   if (!account) return null
-  if (!isSuper(account)) return <div className="tier-denied saved-hint">{t(lang, 'notAllowed')}</div>
+  if (!isAdmin(account)) return <div className="tier-denied saved-hint">{t(lang, 'notAllowed')}</div>
   return <TierEditor owner={account.username} />
 }
 
 type DialogState = { mode: 'edit'; entryId: string } | { mode: 'add'; unitId: number }
 
 function TierEditor({ owner }: { owner: string }) {
+  const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const status = useTiers((s) => s.status)
   const error = useTiers((s) => s.error)
   const loadedFor = useTiers((s) => s.owner)
   const boards = useTiers((s) => s.boards)
   const category = useTiers((s) => s.category)
+  const picked = useTiers((s) => s.picked)
   const canUndo = useTiers((s) => s.past.length > 0)
   const canRedo = useTiers((s) => s.future.length > 0)
   const [dialog, setDialog] = useState<DialogState | null>(null)
@@ -222,10 +262,9 @@ function TierEditor({ owner }: { owner: string }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const ordered = useMemo(() => orderBoards(boards), [boards])
   const categories = useMemo(() => categoriesOf(boards), [boards])
-  const active = category != null && categories.includes(category) ? category : (categories[0] ?? null)
-  const shown = ordered.filter((b) => b.category === active)
+  const active = categories.includes(category) ? category : TIER_CATEGORIES[0].key
+  const board = shownBoard(boards, active, picked)
 
   if (boards.length === 0 && status !== 'ready')
     return (
@@ -245,25 +284,9 @@ function TierEditor({ owner }: { owner: string }) {
       </div>
     )
 
-  const newCategory = async () => {
-    const cat = (await promptDialog({ title: say('tierNewCategory'), placeholder: say('tierCategoryName'), confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (!cat) return
-    if (categories.includes(cat)) {
-      setCategory(cat)
-      return
-    }
-    const name = (await promptDialog({ title: say('tierBoardName'), confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (name) await addBoard(cat, name).catch(failed)
-  }
-
   const newBoard = async () => {
     const name = (await promptDialog({ title: say('tierNewBoard').replace(/^\+\s*/, ''), placeholder: say('tierBoardName'), confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (name) await addBoard(active ?? '', name).catch(failed)
-  }
-
-  const renameActive = async (cat: string) => {
-    const name = (await promptDialog({ title: say('tierCategoryName'), value: cat, confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (name) renameCategory(cat, name)
+    if (name) await addBoard(active, name).catch(failed)
   }
 
   const doExport = () => {
@@ -327,21 +350,17 @@ function TierEditor({ owner }: { owner: string }) {
     <div className="tier-page">
       <section className="tier-main">
         <div className="tier-bar">
-          <div className="tier-cats">
+          <div className="tier-cats" role="tablist">
             {categories.map((c) => (
-              <button
-                key={c}
-                className={c === active ? 'active' : ''}
-                title={say('tierRenameCategoryHint')}
-                onClick={() => setCategory(c)}
-                onDoubleClick={() => void renameActive(c)}
-              >
-                {c || '—'}
+              <button key={c} role="tab" aria-selected={c === active} className={c === active ? 'active' : ''} onClick={() => setCategory(c)}>
+                {categoryLabel(db, c)}
               </button>
             ))}
-            <button className="tier-cat-add" title={t(lang, 'tierNewCategory')} aria-label={t(lang, 'tierNewCategory')} onClick={() => void newCategory()}>
-              +
-            </button>
+          </div>
+          <span className="tier-bar-sep" />
+          <div className="tier-board-tools">
+            <BoardPicker category={active} board={board} onNew={() => void newBoard()} />
+            {board && <BoardMenu board={board} />}
           </div>
           <span className="tier-spacer" />
           <SaveState />
@@ -378,23 +397,15 @@ function TierEditor({ owner }: { owner: string }) {
           </button>
         </div>
         <div className="tier-boards">
-          {shown.length === 0 && <div className="tier-empty">{t(lang, 'tierEmpty')}</div>}
-          {shown.map((b, i) => (
-            <BoardView
-              key={b.id}
-              board={b}
-              first={i === 0}
-              last={i === shown.length - 1}
-              onOpen={(entryId) => setDialog({ mode: 'edit', entryId })}
-            />
-          ))}
-          <button className="tier-new-board" onClick={() => void newBoard()}>
-            {t(lang, 'tierNewBoard')}
-          </button>
+          {board ? (
+            <BoardView key={board.id} board={board} onOpen={(entryId) => setDialog({ mode: 'edit', entryId })} />
+          ) : (
+            <div className="tier-empty">{t(lang, 'tierEmpty')}</div>
+          )}
         </div>
       </section>
       <Library category={active} onPick={(unitId) => setDialog({ mode: 'add', unitId })} />
-      {dialog && <EntryDialog state={dialog} category={active} onClose={() => setDialog(null)} />}
+      {dialog && <EntryDialog state={dialog} shown={board} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -415,20 +426,150 @@ function SaveState() {
   return <span className="tier-save">{t(lang, busy ? 'tierSaving' : 'tierSaved')}</span>
 }
 
-// ── A board ──────────────────────────────────────────────────────────────
+// ── The board shown ──────────────────────────────────────────────────────
 
-const BoardView = memo(function BoardView({
-  board,
-  first,
-  last,
-  onOpen,
-}: {
-  board: TierBoard
-  first: boolean
-  last: boolean
-  onOpen(entryId: string): void
-}) {
+/** the boards of a category, to switch between, and a new one */
+function BoardPicker({ category, board, onNew }: { category: string; board: TierBoard | null; onNew(): void }) {
+  const lang = useAppStore((s) => s.lang)
+  const boards = useTiers((s) => s.boards)
+  const mine = useMemo(() => orderBoards(boards).filter((b) => b.category === category), [boards, category])
+  const [open, setOpen, ref] = useMenu()
+
+  if (!board)
+    return (
+      <button className="tier-picker" onClick={onNew}>
+        {t(lang, 'tierNewBoard')}
+      </button>
+    )
+  return (
+    <div className="tier-menu" ref={ref}>
+      <button
+        className="tier-picker"
+        title={t(lang, 'tierPickBoard')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <span className="tier-picker-name">{board.name}</span>
+        <span className="tier-picker-count">{boardSize(board)}</span>
+        <span className="tier-picker-caret" aria-hidden="true">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <div className="tier-menu-list tier-picker-list" role="menu">
+          {mine.map((b) => (
+            <button
+              key={b.id}
+              role="menuitemradio"
+              aria-checked={b.id === board.id}
+              className={b.id === board.id ? 'active' : ''}
+              onClick={() => {
+                setOpen(false)
+                pickBoard(b.id)
+              }}
+            >
+              <span>{b.name}</span>
+              <span className="tier-menu-count">{boardSize(b)}</span>
+            </button>
+          ))}
+          <hr />
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false)
+              onNew()
+            }}
+          >
+            {t(lang, 'tierNewBoard')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** rename, reorder, move to another category, delete */
+function BoardMenu({ board }: { board: TierBoard }) {
   const db = useAppStore((s) => s.db)!
+  const lang = useAppStore((s) => s.lang)
+  const boards = useTiers((s) => s.boards)
+  const [open, setOpen, ref] = useMenu()
+  const mine = orderBoards(boards).filter((b) => b.category === board.category)
+  const at = mine.findIndex((b) => b.id === board.id)
+
+  const act = (fn: () => void) => () => {
+    setOpen(false)
+    fn()
+  }
+
+  const rename = async () => {
+    const name = (await promptDialog({ title: say('tierBoardName'), value: board.name, confirm: say('ok'), cancel: say('cancel') }))?.trim()
+    if (name) renameBoard(board.id, name)
+  }
+
+  const move = async () => {
+    const to = TIER_CATEGORIES.map((c) => c.key as string).filter((c) => c !== board.category)
+    const r = await openDialog({
+      title: say('tierChangeCategory').replace(/…$/, ''),
+      body: say('tierMoveBoardBody').replace('{name}', board.name),
+      // Enter presses the last button: cancel
+      choices: [...to.map((c) => ({ key: c, label: categoryLabel(db, c) })), { key: 'cancel', label: say('cancel') }],
+    })
+    if (r.key && r.key !== 'cancel') setBoardCategory(board.id, r.key)
+  }
+
+  const remove = async () => {
+    const count = board.tiers.reduce((n, list) => n + list.length, 0)
+    const ok = await confirmDialog({
+      title: say('tierDeleteBoard'),
+      body: say('tierDeleteBoardBody').replace('{name}', board.name).replace('{count}', String(count)),
+      confirm: say('delete'),
+      cancel: say('cancel'),
+      danger: true,
+    })
+    if (ok) await removeBoard(board.id).catch(failed)
+  }
+
+  return (
+    <div className="tier-menu" ref={ref}>
+      <button
+        className="tier-icon-button"
+        title={t(lang, 'tierBoardMenu')}
+        aria-label={t(lang, 'tierBoardMenu')}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        ⋯
+      </button>
+      {open && (
+        <div className="tier-menu-list" role="menu">
+          <button role="menuitem" onClick={act(() => void rename())}>
+            {t(lang, 'deckRename')}
+          </button>
+          <button role="menuitem" disabled={at <= 0} onClick={act(() => shiftBoard(board.id, -1))}>
+            {t(lang, 'moveUp')}
+          </button>
+          <button role="menuitem" disabled={at < 0 || at >= mine.length - 1} onClick={act(() => shiftBoard(board.id, 1))}>
+            {t(lang, 'moveDown')}
+          </button>
+          <button role="menuitem" onClick={act(() => void move())}>
+            {t(lang, 'tierChangeCategory')}
+          </button>
+          <button role="menuitem" className="danger" onClick={act(() => void remove())}>
+            {t(lang, 'tierDeleteBoard')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** the five tiers, and the units set aside below them */
+const BoardView = memo(function BoardView({ board, onOpen }: { board: TierBoard; onOpen(entryId: string): void }) {
+  const db = useAppStore((s) => s.db)!
+  const lang = useAppStore((s) => s.lang)
   // a configuration is named on its tile when its name does not tell it
   // apart: the options keep the unit's name, or two entries share the name
   const sharedNames = useMemo(() => {
@@ -441,106 +582,43 @@ const BoardView = memo(function BoardView({
     return new Set([...seen].filter(([, n]) => n > 1).map(([name]) => name))
   }, [db, board.tiers])
 
-  const rename = async () => {
-    const name = (await promptDialog({ title: say('tierBoardName'), value: board.name, confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (name) renameBoard(board.id, name)
-  }
-
   return (
-    <section className="tier-board">
-      <header className="tier-board-head">
-        <h3 className="tier-board-name" onDoubleClick={() => void rename()}>
-          {board.name}
-        </h3>
-        <span className="tier-board-count">{boardSize(board)}</span>
-        <span className="tier-spacer" />
-        <BoardMenu board={board} first={first} last={last} onRename={() => void rename()} />
-      </header>
-      {TIER_NAMES.map((name, tier) => (
-        <TierRow key={name} board={board} tier={tier} sharedNames={sharedNames} onOpen={onOpen} />
-      ))}
-    </section>
+    <>
+      <section className="tier-board">
+        {TIER_NAMES.map((name, tier) => (
+          <TierRow key={name} board={board} tier={tier} label={name} color={TIER_COLORS[tier]} sharedNames={sharedNames} onOpen={onOpen} />
+        ))}
+      </section>
+      <section className="tier-board tier-pending">
+        <TierRow
+          board={board}
+          tier={PENDING}
+          label={t(lang, 'tierPending')}
+          color={PENDING_COLOR}
+          hint={t(lang, 'tierPendingHint')}
+          sharedNames={sharedNames}
+          onOpen={onOpen}
+        />
+      </section>
+    </>
   )
 })
-
-function BoardMenu({ board, first, last, onRename }: { board: TierBoard; first: boolean; last: boolean; onRename(): void }) {
-  const lang = useAppStore((s) => s.lang)
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const act = (fn: () => void) => () => {
-    setOpen(false)
-    fn()
-  }
-
-  const move = async () => {
-    const cat = (await promptDialog({ title: say('tierChangeCategory').replace(/…$/, ''), value: board.category, placeholder: say('tierCategoryName'), confirm: say('ok'), cancel: say('cancel') }))?.trim()
-    if (cat) setBoardCategory(board.id, cat)
-  }
-
-  const remove = async () => {
-    const ok = await confirmDialog({
-      title: say('tierDeleteBoard'),
-      body: say('tierDeleteBoardBody').replace('{name}', board.name).replace('{count}', String(boardSize(board))),
-      confirm: say('delete'),
-      cancel: say('cancel'),
-      danger: true,
-    })
-    if (ok) await removeBoard(board.id).catch(failed)
-  }
-
-  return (
-    <div className="tier-menu" ref={ref}>
-      <button className="tier-menu-button" title={t(lang, 'tierBoardMenu')} aria-label={t(lang, 'tierBoardMenu')} aria-expanded={open} onClick={() => setOpen(!open)}>
-        ⋯
-      </button>
-      {open && (
-        <div className="tier-menu-list" role="menu">
-          <button role="menuitem" onClick={act(onRename)}>
-            {t(lang, 'deckRename')}
-          </button>
-          <button role="menuitem" onClick={act(() => void move())}>
-            {t(lang, 'tierChangeCategory')}
-          </button>
-          <button role="menuitem" disabled={first} onClick={act(() => shiftBoard(board.id, -1))}>
-            {t(lang, 'moveUp')}
-          </button>
-          <button role="menuitem" disabled={last} onClick={act(() => shiftBoard(board.id, 1))}>
-            {t(lang, 'moveDown')}
-          </button>
-          <button role="menuitem" className="danger" onClick={act(() => void remove())}>
-            {t(lang, 'tierDeleteBoard')}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
 
 function TierRow({
   board,
   tier,
+  label,
+  color,
+  hint,
   sharedNames,
   onOpen,
 }: {
   board: TierBoard
   tier: number
+  label: string
+  color: string
+  /** shown while the row is empty */
+  hint?: string
   sharedNames: Set<string>
   onOpen(entryId: string): void
 }) {
@@ -573,8 +651,9 @@ function TierRow({
 
   return (
     <div className={`tier-row ${mark >= 0 ? 'over' : ''}`} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      <div className="tier-label" style={{ '--tier': TIER_COLORS[tier] } as CSSProperties}>
-        {TIER_NAMES[tier]}
+      <div className="tier-label" style={{ '--tier': color } as CSSProperties}>
+        {label}
+        {tier === PENDING && entries.length > 0 && <span className="tier-label-count">{entries.length}</span>}
       </div>
       <div className="tier-cells" ref={cellsRef}>
         {entries.map((e, i) => (
@@ -586,6 +665,7 @@ function TierRow({
             onOpen={onOpen}
           />
         ))}
+        {hint && entries.length === 0 && <span className="tier-cells-hint">{hint}</span>}
       </div>
     </div>
   )
@@ -654,17 +734,7 @@ const useLibrary = create<{ query: string; countryId: number | null; cat: number
   unranked: false,
 }))
 
-/** board categories named like an arsenal category (the draft's 战车 is the
- *  arsenal's 载具) */
-const CATEGORY_ALIASES: Record<string, number> = { 侦察: 0, 步兵: 1, 战车: 2, 载具: 2, 支援: 3, 直升机: 5, 飞机: 6, 战机: 6 }
-
-function arsenalCategory(db: GameDb, category: string | null): number | null {
-  if (category == null) return null
-  const c = CATEGORIES.find((c) => categoryName(db, c) === category)
-  return c ?? CATEGORY_ALIASES[category] ?? null
-}
-
-function Library({ category, onPick }: { category: string | null; onPick(unitId: number): void }) {
+function Library({ category, onPick }: { category: string; onPick(unitId: number): void }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const boards = useTiers((s) => s.boards)
@@ -674,10 +744,11 @@ function Library({ category, onPick }: { category: string | null; onPick(unitId:
 
   // the board category picks the arsenal category to start from
   useEffect(() => {
-    const c = arsenalCategory(db, category)
-    if (c != null) useLibrary.setState({ cat: c })
-  }, [db, category])
+    const c = TIER_CATEGORIES.find((c) => c.key === category)
+    if (c) useLibrary.setState({ cat: c.type })
+  }, [category])
 
+  // on a board of the category, ranked or set aside
   const ranked = useMemo(() => {
     const ids = new Set<number>()
     for (const b of boards) if (b.category === category) for (const list of b.tiers) for (const e of list) ids.add(e.unitId)
@@ -803,21 +874,24 @@ const LibraryTile = memo(function LibraryTile({ unit, onPick }: { unit: UnitRow;
 
 // ── A unit's configuration, tier and note ────────────────────────────────
 
-function EntryDialog({ state, category, onClose }: { state: DialogState; category: string | null; onClose(): void }) {
+function EntryDialog({ state, shown, onClose }: { state: DialogState; shown: TierBoard | null; onClose(): void }) {
   const db = useAppStore((s) => s.db)!
   const lang = useAppStore((s) => s.lang)
   const openDetails = useAppStore((s) => s.openDetails)
   const boards = useTiers((s) => s.boards)
-  const lastBoard = useTiers((s) => s.lastBoard)
   const found = state.mode === 'edit' ? findEntry(boards, state.entryId) : null
   const entry = found ? found.board.tiers[found.tier]![found.index]! : null
 
-  // adding: the options and the board to add to
+  // every board, by category (to add to, or to move the entry to)
+  const groups = useMemo(() => {
+    const by = new Map<string, TierBoard[]>()
+    for (const b of orderBoards(boards)) by.set(b.category, [...(by.get(b.category) ?? []), b])
+    return [...by]
+  }, [boards])
+
+  // adding: the options and the board to add to (the one shown)
   const [picked, setPicked] = useState<VariantSelection>({})
-  const targets = useMemo(() => orderBoards(boards).filter((b) => b.category === category), [boards, category])
-  const [boardId, setBoardId] = useState<number | null>(() =>
-    targets.some((b) => b.id === lastBoard) ? lastBoard : (targets[0]?.id ?? null),
-  )
+  const [boardId, setBoardId] = useState<number | null>(() => shown?.id ?? boards[0]?.id ?? null)
   const [note, setNote] = useState(entry?.note ?? '')
   const [compact, setCompact] = useState(true)
 
@@ -858,12 +932,26 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
       setEntryTier(entry.id, tier)
       return
     }
-    const board = targets.find((b) => b.id === boardId)
+    const board = boards.find((b) => b.id === boardId)
     if (!board) return
     addEntry({ boardId: board.id, tier, index: board.tiers[tier]!.length }, unitId, picked)
-    showToast(`${t(lang, 'tierAdded')} ${board.name} · ${TIER_NAMES[tier]}`)
+    showToast(`${t(lang, 'tierAdded')} ${board.name} · ${tier === PENDING ? t(lang, 'tierPending') : TIER_NAMES[tier]}`)
     onClose()
   }
+
+  const boardSelect = (value: number | null, onChange: (id: number) => void) => (
+    <select value={value ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
+      {groups.map(([cat, list]) => (
+        <optgroup key={cat} label={categoryLabel(db, cat)}>
+          {list.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  )
 
   return (
     <div className="crop-overlay dialog-overlay tier-dialog-overlay" onMouseDown={(e) => e.target === e.currentTarget && close()}>
@@ -872,7 +960,7 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
           <div className="tier-dialog-card-col">
             {card ? (
               <>
-                <div className="tier-dialog-card-bar">
+                <div className="tier-dialog-card-bar card-viewer-bar">
                   <div className="seg">
                     <button className={compact ? 'active' : ''} onClick={() => setCompact(true)}>
                       {t(lang, 'compact')}
@@ -882,11 +970,12 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
                     </button>
                   </div>
                 </div>
-                <div className="tier-dialog-card-frame">
+                {/* as wide as the column (narrower on a phone) */}
+                <ScaledCard zoom="width" max={1} className="tier-dialog-card-frame">
                   <CardView value={{ readOnly: true, compact, colors: card.textColors ?? {} }}>
                     <UnitCard card={card} />
                   </CardView>
-                </div>
+                </ScaledCard>
               </>
             ) : (
               <div className="tier-tile static">
@@ -896,24 +985,18 @@ function EntryDialog({ state, category, onClose }: { state: DialogState; categor
           </div>
           <div className="tier-dialog-panel">
             <h3>{info.name}</h3>
-            {state.mode === 'add' && (
-              <label className="tier-dialog-field">
-                <span>{t(lang, 'tierAddTo')}</span>
-                <select value={boardId ?? ''} onChange={(e) => setBoardId(Number(e.target.value))}>
-                  {targets.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
+            <label className="tier-dialog-field">
+              <span>{t(lang, entry ? 'tierBoard' : 'tierAddTo')}</span>
+              {entry && found
+                ? boardSelect(found.board.id, (id) => setEntryBoard(entry.id, id))
+                : boardSelect(boardId, setBoardId)}
+            </label>
             <div className="tier-dialog-tiers">
-              {TIER_NAMES.map((name, tier) => (
+              {[...TIER_NAMES, t(lang, 'tierPending')].map((name, tier) => (
                 <button
-                  key={name}
+                  key={tier}
                   className={found?.tier === tier ? 'active' : ''}
-                  style={{ '--tier': TIER_COLORS[tier] } as CSSProperties}
+                  style={{ '--tier': tier === PENDING ? PENDING_COLOR : TIER_COLORS[tier] } as CSSProperties}
                   disabled={state.mode === 'add' && boardId == null}
                   onClick={() => pickTier(tier)}
                 >

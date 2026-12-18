@@ -6,12 +6,19 @@ import { isAdmin } from '../auth/auth'
 import type { UiStringKey } from './i18n'
 import { t } from './i18n'
 
-const PAGES: { page: 'units' | 'decks' | 'card' | 'library' | 'specs'; label: UiStringKey; needsLogin: boolean }[] = [
+const PAGES: {
+  page: 'units' | 'decks' | 'card' | 'library' | 'specs' | 'tier'
+  label: UiStringKey
+  needsLogin: boolean
+  /** shown to administrators only */
+  adminOnly?: boolean
+}[] = [
   { page: 'units', label: 'navUnits', needsLogin: false },
   { page: 'decks', label: 'navDecks', needsLogin: false },
   { page: 'card', label: 'navCards', needsLogin: false },
   { page: 'library', label: 'navLibrary', needsLogin: true },
   { page: 'specs', label: 'navSpecs', needsLogin: true },
+  { page: 'tier', label: 'tierTitle', needsLogin: true, adminOnly: true },
 ]
 
 function LockIcon() {
@@ -25,9 +32,10 @@ function LockIcon() {
   )
 }
 
-/** Top bar: the pages (arsenal, army builder, card maker, library, specializations),
- *  language, and the account (log in / sign up, or the account menu with
- *  settings and, for admins, account management). */
+/** Top bar: the pages (arsenal, army builder, card maker, library,
+ *  specializations and, for admins, the tier lists), language, and the
+ *  account (log in / sign up, or the account menu with settings and, for
+ *  admins, account management). */
 export function AppHeader() {
   const lang = useAppStore((s) => s.lang)
   const view = useAppStore((s) => s.view)
@@ -60,7 +68,7 @@ export function AppHeader() {
     <header className="app-header">
       <div className="app-brand">BA Forge</div>
       <nav className="app-nav">
-        {PAGES.map(({ page, label, needsLogin }) => (
+        {PAGES.filter((p) => !p.adminOnly || isAdmin(account)).map(({ page, label, needsLogin }) => (
           <button
             key={page}
             className={current === page ? 'active' : ''}
